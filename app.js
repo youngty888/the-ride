@@ -902,7 +902,7 @@ const App = {
     bike.serviceRecords.unshift({
       id: Storage.genId(),
       type,
-      date: new Date().toISOString().split('T')[0],
+      date: Storage.today(),
       miles,
       notes,
     });
@@ -1162,7 +1162,7 @@ const App = {
       }
       const rider = otherMembers[idx];
       this.hideOverlay('overlay-pack-detail');
-      this.showPackRating(rider.name, new Date().toISOString().split('T')[0], pack.name);
+      this.showPackRating(rider.name, Storage.today(), pack.name);
     });
   },
 
@@ -1243,7 +1243,7 @@ const App = {
       content: document.getElementById('postContent').value,
       author: profile.name || 'Anonymous',
       authorLevel: profile.level || 'Novice',
-      date: new Date().toISOString().split('T')[0],
+      date: Storage.today(),
       photo: photoData,
       likes: 0,
       liked: false,
@@ -1305,7 +1305,7 @@ const App = {
     post.comments.push({
       author: profile.name || 'Anonymous',
       text: comment,
-      date: new Date().toISOString().split('T')[0],
+      date: Storage.today(),
     });
     Storage.set(Storage.KEYS.POSTS, posts);
     this.renderBlog();

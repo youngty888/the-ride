@@ -12,7 +12,7 @@ function add(entered) {
   const ctx = vm.createContext({console, Date, Math,
     document: {addEventListener() {}},
     prompt: () => answers.shift(), alert: m => alerts.push(m),
-    Storage: {genId: () => 's1', getBike: () => ({id: 'b1'}), saveBike: b => saved.push(b)}});
+    Storage: {today: () => '2026-01-01', genId: () => 's1', getBike: () => ({id: 'b1'}), saveBike: b => saved.push(b)}});
   vm.runInContext(src + '\nthis.A = App;', ctx);
   ctx.A.showBikeDetail = () => {};
   ctx.A.addServiceRecord('b1');

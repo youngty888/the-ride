@@ -75,6 +75,12 @@ const Storage = {
     INSTALL_REQUESTS: 'rideflow_install_requests',
   },
 
+  // Today's date on this device as YYYY-MM-DD. toISOString() alone gives the UTC
+  // date, which in Arizona is already tomorrow from 5 pm on.
+  today(now = new Date()) {
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  },
+
   // --- Generic ---
   get(key, defaultValue = null) {
     try {

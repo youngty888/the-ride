@@ -13,7 +13,7 @@ function ride(startClock = 1e12) {
     L: {polyline: () => ({addTo() { return this; }, setLatLngs() {}})},
     document: {getElementById: () => null, addEventListener() {}},
     RouteModule: {to: null}, App: {promptEndRide() {}, hideArrivalPrompt() {}},
-    Storage: {genId: () => 'x', saveRide() {}}});
+    Storage: {today: () => '2026-01-01', genId: () => 'x', saveRide() {}}});
   vm.runInContext(src('geo.js') + '\n' + src('map.js') + '\nthis.M = MapModule;', ctx);
   const M = ctx.M; M.map = {removeLayer() {}}; M.startRideTracking();
   M.fix = (lat, lon, seconds, accuracy = 12) => { clock += seconds * 1000; M.currentLocation = {lat, lon, accuracy}; M.updateRideTracking(lat, lon); };
@@ -94,7 +94,7 @@ test('accepted movement is assigned to the active motorcycle and updates its odo
     L: {polyline: () => ({addTo() { return this; }, setLatLngs() {}})},
     document: {getElementById: () => null, addEventListener() {}},
     RouteModule: {to: null, activeRoute: () => null}, App: {promptEndRide() {}, hideArrivalPrompt() {}},
-    Storage: {genId: () => 'ride-1', getBike: id => id === bike.id ? bike : null, saveBike: b => Object.assign(bike, b), saveRide: r => rides.push(r)}});
+    Storage: {today: () => '2026-01-01', genId: () => 'ride-1', getBike: id => id === bike.id ? bike : null, saveBike: b => Object.assign(bike, b), saveRide: r => rides.push(r)}});
   vm.runInContext(src('geo.js') + '\n' + src('map.js') + '\nthis.M = MapModule;', ctx);
   const M = ctx.M; M.map = {removeLayer() {}}; M.startRideTracking(bike, 'bluetooth');
   const move = (miles, seconds) => {
