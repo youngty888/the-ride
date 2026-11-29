@@ -1,7 +1,7 @@
 :root { --black: #120a06; --deep: #5a1d06; --red: #B8410E; --orange: #F08A3C; --rust: #A63A0B; --sand: #F6D3A3; --peach: #F2A877; --cactus: #6E9A3E; --white: #fff; --muted: #b9a596; --card: #1d120c; --line: #3a2619; }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--black); color: var(--white); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { margin: 0; background: linear-gradient(rgba(18,6,4,.68), rgba(18,6,4,.68)), url("tow-bg.jpg") center top / 980px auto repeat, var(--black); color: var(--white); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 h1, h2 { font-family: Anton, Impact, sans-serif; font-weight: 400; letter-spacing: .03em; line-height: 1.1; text-transform: uppercase; }
 h1 { font-size: clamp(2rem, 8vw, 3.4rem); margin: .2em 0; }
 h2 { font-size: 1.8rem; margin: 2rem 0 .8rem; color: var(--orange); }
