@@ -19,7 +19,7 @@
   const SHOP_HOSTS = ['www.siccycles.com', 'siccycles.com', 'siccycles.myshopify.com'];
   // "Dollars for Dads Donation" variants on siccycles.com, largest first.
   const VARIANTS = [
-    [100, '69139665485924'], [50, '67925558362212'], [25, '67925558329444'], [20, '69139665453156'],
+    [100, '69139665485924'], [50, '67925558362212'], [30, '69139909771364'], [25, '67925558329444'], [20, '69139665453156'],
     [10, '67925558296676'], [5, '67925558263908'], [1, '67925558132836'],
   ];
   const MANUP_DONATE = 'https://manup-movement.org/donate';
@@ -39,12 +39,15 @@
   function lines(dollars) {
     let left = wholeDollars(dollars);
     if (!left) return [];
-    const out = [];
-    for (const [value, id] of VARIANTS) {
-      const qty = Math.floor(left / value);
-      if (qty) { out.push([id, qty]); left -= qty * value; }
+    // Fewest items, not just largest first: $45 is $25 + $20, not $30 + $10 + $5.
+    const best = [0]; const pick = [0];
+    for (let n = 1; n <= left; n++) {
+      best[n] = Infinity;
+      for (const [value] of VARIANTS) if (value <= n && best[n - value] + 1 < best[n]) { best[n] = best[n - value] + 1; pick[n] = value; }
     }
-    return out;
+    const qty = new Map();
+    for (let n = left; n > 0; n -= pick[n]) qty.set(pick[n], (qty.get(pick[n]) || 0) + 1);
+    return VARIANTS.filter(([value]) => qty.has(value)).map(([value, id]) => [id, qty.get(value)]);
   }
 
   // How many whole dollars round an amount up to (at least) the next step.
