@@ -272,6 +272,25 @@ test('saved jobs: names are offered, hours are remembered and refill next time',
   await page.context().close();
 });
 
+test('two jobs with the same name are not saved (they would print as one line)', { skip }, async () => {
+  const [before] = await backend.sql('select count(*)::int as n from public.shop_jobs');
+  const page = await newPage();
+  await signIn(page, 'tyler@test.local'); await page.waitForSelector('#shList:not([hidden])');
+  await page.click('#shNewMenuBtn'); await page.click('#shNewJobBtn'); await page.waitForSelector('#shEditor:not([hidden])');
+  await page.fill('#shName', 'SAME NAME TEST'); await page.click('#shAddJob');
+  for (const [i, name] of ['Tires', 'tires '].entries()) {
+    const row = page.locator('.sh-line').nth(i);
+    await row.locator('.sh-l-desc').fill(name); await row.locator('.sh-l-hours').fill('1');
+  }
+  await page.click('#shSaveBtn');
+  await page.waitForSelector('#shFormErrors:not([hidden])');
+  assert.match(await text(page, '#shFormErrors'), /Job 2 has the same name as job 1/);
+  const [after] = await backend.sql('select count(*)::int as n from public.shop_jobs');
+  assert.equal(after.n, before.n);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test('"Not paid" filter lists started jobs that are not fully paid, with a total', { skip }, async () => {
   const rows = await backend.sql(`select total_amount from public.shop_jobs where status <> 'estimate' and payment_status <> 'paid'`);
   const page = await newPage();
