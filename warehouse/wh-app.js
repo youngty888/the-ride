@@ -359,6 +359,7 @@
 
   let saveTimer;
   function scheduleSave() { clearTimeout(saveTimer); setState('Unsaved changes…'); saveTimer = setTimeout(() => save(), 900); }
+  const unsaved = ed => !!ed && (Object.keys(ed.dirty).length > 0 || ed.fitsDirty);
   function setState(text, bad) { if (!S.ed) return; S.ed.state = text; const el = document.getElementById('save-state'); if (el) { el.textContent = text; el.classList.toggle('err', !!bad); } }
   async function save() {
     const ed = S.ed; if (!ed) return;
@@ -366,6 +367,7 @@
     if (ed.saving) { await ed.saving; if (Object.keys(ed.dirty).length) return save(); return; }
     const changes = { ...ed.dirty }; if (!Object.keys(changes).length) return;
     setState('Saving…');
+    let failed = false;
     ed.saving = (async () => {
       try {
         const r = await A.rpc('wh_update_item', { p_id: ed.item.id, p_expected_version: ed.item.version, p_changes: changes });
@@ -374,10 +376,12 @@
           applyItem(r.item); setState(`Saved ${fmt(r.item.updated_at)}`);
           document.querySelectorAll('.field.dirty').forEach(f => { if (!Object.keys(ed.dirty).length) f.classList.remove('dirty'); });
         } else if (r.conflict) await resolveConflict(r.current, changes);
-      } catch (e) { setState(e.message, true); err(e); }
+      } catch (e) { failed = true; setState(`Not saved: ${e.message}`, true); err(e); }
     })();
     await ed.saving; ed.saving = null;
-    if (S.ed === ed && Object.keys(ed.dirty).length && ed.state !== 'Conflict') scheduleSave();
+    if (S.ed !== ed || !Object.keys(ed.dirty).length || ed.state === 'Conflict') return;
+    // After a failure, retry later and leave the "Not saved" message on screen.
+    if (failed) { clearTimeout(saveTimer); saveTimer = setTimeout(() => save(), 15000); } else scheduleSave();
   }
   function applyItem(item) {
     const ed = S.ed; if (!ed || ed.item.id !== item.id) return;
@@ -411,7 +415,11 @@
 
   function renderEditor(keepScroll) {
     const ed = S.ed, it = ed.item, editable = canEdit(it.status), y = window.scrollY;
-    const back = h('button', { class: 'btn small', onclick: async () => { await flushSave(); S.ed = null; render(); } }, '← Back');
+    const back = h('button', { class: 'btn small', onclick: async () => {
+      await flushSave();
+      if (unsaved(S.ed) && !await confirmDialog('Leave without saving?', 'Some changes to this part are not saved. Leaving throws them away.', 'Leave without saving')) return;
+      clearTimeout(saveTimer); S.ed = null; render();
+    } }, '← Back');
     const head = h('div', { class: 'editor-head' }, back, h('span', { class: 'sku' }, it.sku), pill(it.status),
       it.source === 'ebay_import' ? h('a', { class: 'pill ebay', href: `https://www.ebay.com/itm/${encodeURIComponent(it.ebay_item_id)}`, target: '_blank', rel: 'noopener' }, `eBay ${it.ebay_item_id}`) : null,
       h('button', { class: 'btn small', onclick: () => printLabels([it.sku], 'sku') }, 'Print SKU card'),
@@ -606,6 +614,7 @@
   }
   async function transition(to, label) {
     await flushSave();
+    if (Object.keys(S.ed.dirty).length) return flash('Your changes are not saved yet, so the status was not changed.', 'err', 7000);
     const r = await confirmDialog(label, `${S.ed.item.sku}: ${STATUS[S.ed.item.status]} → ${STATUS[to]}`, label, true);
     if (!r) return;
     try {
@@ -898,7 +907,7 @@
         try { await loadItems(); const f = document.activeElement; if (!f || f === document.body) render(); } catch { /* next time */ }
       }
     }, 60000);
-    addEventListener('beforeunload', e => { if (S.ed && (Object.keys(S.ed.dirty).length || S.uploads.some(u => u.status !== 'done'))) { e.preventDefault(); e.returnValue = ''; } });
+    addEventListener('beforeunload', e => { if (S.ed && (unsaved(S.ed) || S.uploads.some(u => u.status !== 'done'))) { e.preventDefault(); e.returnValue = ''; } });
   }
   async function boot() {
     if (!A.readSession()?.access_token) return showSignIn();
