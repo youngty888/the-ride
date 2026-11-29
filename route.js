@@ -1103,7 +1103,7 @@ const RouteModule = {
     if (!stars || stars < 1 || stars > 5) return;
     const text = prompt('Comment (optional):') || '';
     const profile = Storage.getProfile();
-    Storage.saveTripReview(id, { stars, text, author: profile.name || 'Rider', date: new Date().toISOString().split('T')[0] });
+    Storage.saveTripReview(id, { stars, text, author: profile.name || 'Rider', date: Storage.today() });
     this.renderTrips();
   },
 

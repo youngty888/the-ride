@@ -19,7 +19,7 @@ function loadMap(dest) {
     document: {getElementById: () => null, addEventListener() {}},
     RouteModule: {to: dest},
     App: {promptEndRide: (message, spot) => prompts.push({message, spot}), hideArrivalPrompt: () => hidden.push(1)},
-    Storage: {genId: () => 'x', saveRide() {}}});
+    Storage: {today: () => '2026-01-01', genId: () => 'x', saveRide() {}}});
   vm.runInContext(src('geo.js') + '\n' + src('map.js') + '\nthis.M = MapModule;', ctx);
   const M = ctx.M; M.map = {removeLayer() {}};
   M.fix = (p, accuracy = 10) => { clock += 5000; M.currentLocation = {lat: p.lat, lon: p.lon, accuracy}; M.updateRideTracking(p.lat, p.lon); };

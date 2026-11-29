@@ -10,7 +10,7 @@ function load({file, saves = true} = {}) {
   const saved = [], toasts = [], closed = [];
   const ctx = vm.createContext({console, Promise, Date, Math,
     document: {addEventListener() {}, getElementById: id => id === 'postPhoto' ? {files: file ? [file] : []} : {value: 'x'}},
-    Storage: {getProfile: () => ({}), genId: () => 'p1', savePost: p => { saved.push(p); return saves; }}});
+    Storage: {today: () => '2026-01-01', getProfile: () => ({}), genId: () => 'p1', savePost: p => { saved.push(p); return saves; }}});
   vm.runInContext(src + '\nthis.A = App;', ctx);
   const A = ctx.A;
   A.toast = m => toasts.push(m); A.hideOverlay = id => closed.push(id); A.renderBlog = () => {};

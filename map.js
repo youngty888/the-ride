@@ -563,7 +563,7 @@ const MapModule = {
     if (miles > 0) {
       const ride = {
         id: Storage.genId(),
-        date: new Date().toISOString().split('T')[0],
+        date: Storage.today(),
         distance: miles,
         duration: duration,
         bikeId: this.activeBikeId,
