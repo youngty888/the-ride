@@ -617,6 +617,19 @@ a {
   color: var(--color-text-muted);
 }
 
+/* Sits under the number, away from Call, so it is not hit by mistake. */
+.contact-item .contact-remove {
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .contact-item .contact-call {
   min-height: 44px;
   min-width: 44px;

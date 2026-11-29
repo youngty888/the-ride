@@ -27,3 +27,34 @@ test('the text has the location, or says there is none', () => {
   assert.match(body(), /maps\?q=32\.1,-110\.9$/);
   assert.ok(App.locationTextHref('5205550101').startsWith('sms:5205550101?&body='));
 });
+
+test('a contact can be removed, and a non-number is not saved', () => {
+  const part = (from, to) => src.slice(src.indexOf(from), src.indexOf(to));
+  const methods = part('  // Only digits and a leading +', '  // A text message the rider') +
+    part('  removeEmergencyContact(index) {', '  // --- Garage ---');
+  let profile = { emergencyContacts: [{ name: 'A', phone: '5205550101' }, { name: 'B', phone: '5205550102' }] };
+  const sandbox = {
+    Storage: { getProfile: () => JSON.parse(JSON.stringify(profile)), saveProfile: p => { profile = p; return true; } },
+    confirm: () => false, alert: () => {}, prompt: () => null,
+  };
+  vm.createContext(sandbox);
+  const app = vm.runInContext(`({${methods}})`, sandbox);
+  app.renderEmergencyContacts = app.renderProfile = () => {};
+  const names = () => profile.emergencyContacts.map(c => c.name).join();
+
+  app.removeEmergencyContact(0);
+  assert.equal(names(), 'A,B', 'Cancel keeps the contact');
+  sandbox.confirm = () => true;
+  app.removeEmergencyContact(9);
+  assert.equal(names(), 'A,B');
+  app.removeEmergencyContact(0);
+  assert.equal(names(), 'B');
+
+  const answers = ['C', 'call mom'];
+  sandbox.prompt = () => answers.shift();
+  app.addEmergencyContact();
+  assert.equal(names(), 'B');
+  answers.push('C', '(520) 555-0103');
+  app.addEmergencyContact();
+  assert.equal(names(), 'B,C');
+});

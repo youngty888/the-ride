@@ -610,18 +610,19 @@ const App = {
     const listEl = document.getElementById('emergencyContactsList');
 
     if (contacts.length === 0) {
-      listEl.innerHTML = '<p class="empty-state">No emergency contacts added. Go to Profile to add contacts.</p>';
+      listEl.innerHTML = '<p class="empty-state">No emergency contacts yet. Tap Add Contact.</p>';
       return;
     }
 
     listEl.innerHTML = contacts
-      .map((c) => {
+      .map((c, i) => {
         const number = this.dialNumber(c.phone);
         return `
         <div class="contact-item">
           <div class="contact-info">
             <div class="contact-name">${this.escapeHtml(c.name)}</div>
             <div class="contact-phone">${this.escapeHtml(c.phone)}</div>
+            <button type="button" class="contact-remove" data-index="${i}" aria-label="Remove ${this.escapeHtml(c.name)}">Remove</button>
           </div>
           ${number ? `<a href="sms:${number}" class="contact-text" data-number="${number}" aria-label="Text my location to ${this.escapeHtml(c.name)}">Text location</a>
           <a href="tel:${number}" class="contact-call" aria-label="Call ${this.escapeHtml(c.name)}">
@@ -637,6 +638,19 @@ const App = {
     listEl.querySelectorAll('.contact-text').forEach((a) => {
       a.addEventListener('click', () => { a.href = this.locationTextHref(a.dataset.number); });
     });
+    listEl.querySelectorAll('.contact-remove').forEach((b) => {
+      b.addEventListener('click', () => this.removeEmergencyContact(Number(b.dataset.index)));
+    });
+  },
+
+  removeEmergencyContact(index) {
+    const profile = Storage.getProfile();
+    const contact = (profile.emergencyContacts || [])[index];
+    if (!contact || !confirm(`Remove ${contact.name} from your emergency contacts?`)) return;
+    profile.emergencyContacts.splice(index, 1);
+    Storage.saveProfile(profile);
+    this.renderEmergencyContacts();
+    this.renderProfile();
   },
 
   addEmergencyContact() {
@@ -644,6 +658,11 @@ const App = {
     if (!name) return;
     const phone = prompt('Phone number:');
     if (!phone) return;
+    // Without a number there is nothing to call or text in an emergency.
+    if (this.dialNumber(phone).replace('+', '').length < 3) {
+      alert('That is not a phone number. Nothing was saved.');
+      return;
+    }
 
     const profile = Storage.getProfile();
     if (!profile.emergencyContacts) profile.emergencyContacts = [];
