@@ -72,7 +72,10 @@
       this.bind();
       this.show('dcLoading');
       try { await ShApi.verify(); }
-      catch (e) { return this.signedOut(e.status && e.status !== 401 && e.status !== 403 ? `Could not reach the shop server: ${e.message}` : null); }
+      catch (e) {
+        if (e.status === 401 || e.status === 403) return this.signedOut(null);
+        return this.signedOut(e.status ? `Could not reach the shop server: ${e.message}` : 'Could not reach the shop. Check your signal and reload.');
+      }
       let ok = false;
       try { ok = (await ShApi.rpc('shop_has_staff_access', {})) === true; } catch (e) { return this.signedOut(`Could not check shop access: ${e.message}`); }
       if (!ok) return this.signedOut(null, 'This account is not on the shop staff list.');
