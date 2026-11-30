@@ -19,11 +19,13 @@ const lib = () => import(path.join(root, 'supabase', 'functions', 'shopify-order
 const U = { tyler: '00000000-0000-4000-9000-000000000001', rider: '00000000-0000-4000-9000-000000000003',
   buyer: '00000000-0000-4000-9000-000000000004' };
 const MEMBER = '00000000-0000-4000-9000-000000000003';
-const [V100, V50, V25, V20, V10, V5, V1] = D.VARIANTS.map(v => v[1]);
+const [V100, V50, V30, V25, V20, V10, V5, V1] = D.VARIANTS.map(v => v[1]);
 
 // --- links ----------------------------------------------------------------------
 test('a gift is split into the fewest donation lines', () => {
-  assert.deepEqual(D.lines(35), [[V25, 1], [V10, 1]]);
+  assert.deepEqual(D.lines(35), [[V30, 1], [V5, 1]]);
+  assert.deepEqual(D.lines(30), [[V30, 1]]);
+  assert.deepEqual(D.lines(60), [[V50, 1], [V10, 1]]);
   assert.deepEqual(D.lines(100), [[V100, 1]]);
   assert.deepEqual(D.lines(45), [[V25, 1], [V20, 1]]);
   assert.deepEqual(D.lines(18), [[V10, 1], [V5, 1], [V1, 3]]);
@@ -43,7 +45,7 @@ test('round-up gives whole dollars to the next $1, $5 and $10', () => {
 
 test('the give link goes to the SIC Cycles store with the rider id, never anything else', () => {
   assert.equal(D.donateLink(35, { member: MEMBER }),
-    `https://www.siccycles.com/cart/${V25}:1,${V10}:1?attributes[Dollars%20for%20Dads]=RIDE%20app&attributes[RIDE%20member]=${MEMBER}`);
+    `https://www.siccycles.com/cart/${V30}:1,${V5}:1?attributes[Dollars%20for%20Dads]=RIDE%20app&attributes[RIDE%20member]=${MEMBER}`);
   assert.equal(D.donateLink(5, { member: 'not-a-uuid"><script>' }), `https://www.siccycles.com/cart/${V5}:1?attributes[Dollars%20for%20Dads]=RIDE%20app`);
   assert.equal(D.donateLink(0), '');
 });
@@ -257,4 +259,11 @@ test('staff add a gift made on manup-movement.org and hand out the thank-you gif
   const list = await as('tyler', 'select * from public.ride_dads_members()');
   const row = list.find(r => r.email === 'rider@test.local');
   assert.deepEqual(row.gifts_to_hand_out, ['ManUp T-shirt']); assert.equal(row.tier, 'Riding Brother');
+});
+
+test('the webhook counts every donation amount the app sells, and the store round-up, as gifts', () => {
+  const src = fs.readFileSync(path.join(root, 'supabase', 'functions', 'shopify-orders-paid', 'index.ts'), 'utf8');
+  const ids = src.match(/const D4D_DEFAULT = '([0-9,]+)'/)[1].split(',');
+  for (const [, id] of D.VARIANTS) assert.ok(ids.includes(id), `missing donation variant ${id}`);
+  assert.ok(ids.includes('69139664994404'), 'missing the 1-cent Round Up for Dollars for Dads variant');
 });
