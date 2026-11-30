@@ -94,6 +94,7 @@
       $('shPoDesc').addEventListener('change', () => this.fillPartCost());
       $('shEstimateForm').addEventListener('submit', e => { e.preventDefault(); this.save(); });
       $('shEstimateForm').addEventListener('input', () => { if (this.form) { this.form.dirty = true; this.recalc(); } });
+      $('shEstimateForm').addEventListener('keydown', e => this.enterMovesOn(e));
       $('shCancelBtn').addEventListener('click', () => { if (this.confirmLeave()) this.show('shList'); });
       $('shCustomerPick').addEventListener('change', () => this.pickCustomer($('shCustomerPick').value));
       $('shBikePick').addEventListener('change', () => this.pickBike($('shBikePick').value));
@@ -274,8 +275,15 @@
       if (this.filter === 'closed') rows.sort((x, y) => String(y.closed_at || y.updated_at || '').localeCompare(String(x.closed_at || x.updated_at || '')));
       const sum = $('shUnpaidSummary');
       if (this.filter === 'unpaid' && rows.length) {
-        const cents = rows.reduce((n, j) => n + ShCalc.centsOf(j.total_amount ?? 0), 0n);
-        sum.textContent = `${rows.length} job${rows.length === 1 ? '' : 's'} not fully paid · ${ShCalc.money(cents)} total on those jobs`; sum.hidden = false;
+        // With shop-017 on the server, take off what has already been paid on each job.
+        const cents = rows.reduce((n, j) => {
+          const due = ShCalc.centsOf(this.balances?.[j.id]?.balance_due ?? j.total_amount ?? 0);
+          return n + (due > 0n ? due : 0n);
+        }, 0n);
+        const noAmount = this.balances ? rows.filter(j => j.payment_status === 'partial' && !this.balances[j.id]?.has_payments).length : 0;
+        sum.textContent = `${rows.length} job${rows.length === 1 ? '' : 's'} not fully paid · ${ShCalc.money(cents)} ${this.balances ? 'still owed' : 'total on those jobs'}`
+          + (noAmount ? ` · ${noAmount} marked Part paid with no payment recorded (counted in full)` : '');
+        sum.hidden = false;
       } else sum.hidden = true;
       const box = $('shJobsList');
       if (!rows.length) {
@@ -847,10 +855,27 @@
       box.replaceChildren(...saved, ...pending);
     },
 
+    // Enter (or the phone keyboard's Next key) moves to the next box; it used to save a
+    // half-written estimate. On the last job's Hours it starts a new job. Ctrl/Cmd+Enter saves.
+    enterMovesOn(e) {
+      const t = e.target;
+      if (e.key !== 'Enter' || e.isComposing || t.tagName !== 'INPUT' || t.type === 'file') return;
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) return this.save();
+      const row = t.closest('.sh-line');
+      if (row && t.classList.contains('sh-l-hours') && row === $('shJobLines').lastElementChild && !this.readJobs().at(-1).empty) {
+        this.form.dirty = true;
+        return this.addJob().querySelector('.sh-l-desc').focus();
+      }
+      const boxes = [...$('shEstimateForm').querySelectorAll('input, select, textarea, #shSaveBtn')]
+        .filter(b => !b.readOnly && !b.disabled && b.type !== 'file' && b.getClientRects().length);
+      boxes[boxes.indexOf(t) + 1]?.focus();
+    },
+
     // One row per job: name, parts price, our cost (internal), hours (pick or
     // type), labor (hours x the shop rate, filled in), amount.
     addJob(it = {}) {
-      const field = (cls, label, props) => el('label', { class: `sh-lf sh-f-${cls}` }, el('span', { text: label }), el('input', { class: `sh-l-${cls}`, 'aria-label': label, autocomplete: 'off', ...props }));
+      const field = (cls, label, props) => el('label', { class: `sh-lf sh-f-${cls}` }, el('span', { text: label }), el('input', { class: `sh-l-${cls}`, 'aria-label': label, autocomplete: 'off', enterkeyhint: 'next', ...props }));
       const row = el('div', { class: 'sh-line sh-lines-job', dataset: { rate: it.rate || '' } },
         field('desc', 'Job', { placeholder: 'e.g. Brake pads', list: 'shJobNames', value: it.name || '' }),
         field('parts', 'Parts', { inputmode: 'decimal', placeholder: '0.00', value: it.parts || '' }),
@@ -909,6 +934,13 @@
     validate(calc) {
       const errs = calc.errors.filter(e => !/description is required/.test(e));
       this.readJobs().forEach((u, i) => { if (!u.empty && !u.job.name) errs.push(`Job ${i + 1}: enter what the job is (like Brakes).`); });
+      // Lines are stored by job name, so two rows with one name come back (and print) as one.
+      const seen = new Map();
+      this.readJobs().forEach((u, i) => {
+        const key = u.job.name.toLowerCase(); if (u.empty || !key) return;
+        if (seen.has(key)) errs.push(`Job ${i + 1} has the same name as job ${seen.get(key)}. Give each its own name (like Tires front and Tires rear) so each prints on its own line.`);
+        else seen.set(key, i + 1);
+      });
       if (!$('shName').value.trim()) errs.unshift('Customer name is required.');
       if (!$('shJobDate').value) errs.push('Date is required.');
       if (!this.form.noBike) {

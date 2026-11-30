@@ -272,6 +272,30 @@ test('saved jobs: names are offered, hours are remembered and refill next time',
   await page.context().close();
 });
 
+test('Enter moves to the next box instead of saving; on the last Hours it adds a job', { skip }, async () => {
+  const [before] = await backend.sql('select count(*)::int as n from public.shop_jobs');
+  const page = await newPage();
+  await signIn(page, 'tyler@test.local'); await page.waitForSelector('#shList:not([hidden])');
+  await page.click('#shNewMenuBtn'); await page.click('#shNewJobBtn'); await page.waitForSelector('#shEditor:not([hidden])');
+  const focused = () => page.evaluate(() => document.activeElement.id || document.activeElement.className);
+  await page.fill('#shName', 'ENTER KEY TEST'); await page.press('#shName', 'Enter');
+  assert.equal(await focused(), 'shPhone');
+  const first = page.locator('.sh-line').first();
+  await first.locator('.sh-l-desc').fill('Brake pads'); await first.locator('.sh-l-desc').press('Enter');
+  assert.equal(await focused(), 'sh-l-parts');
+  await first.locator('.sh-l-hours').fill('1'); await first.locator('.sh-l-hours').press('Enter');
+  assert.equal(await page.locator('.sh-line').count(), 2);
+  assert.equal(await focused(), 'sh-l-desc');
+  // Enter on a still-empty last row does not pile up rows.
+  await page.locator('.sh-line').nth(1).locator('.sh-l-hours').press('Enter');
+  assert.equal(await page.locator('.sh-line').count(), 2);
+  assert.equal(await page.locator('#shEditor').isVisible(), true);
+  const [after] = await backend.sql('select count(*)::int as n from public.shop_jobs');
+  assert.equal(after.n, before.n, 'nothing was saved');
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test('"Not paid" filter lists started jobs that are not fully paid, with a total', { skip }, async () => {
   const rows = await backend.sql(`select total_amount from public.shop_jobs where status <> 'estimate' and payment_status <> 'paid'`);
   const page = await newPage();
@@ -436,4 +460,23 @@ test('direct API calls by a non-staff account are refused', { skip }, async () =
   const up = await call('/storage/v1/object/shop-bike-photos/evil/x.png', { method: 'POST', body: 'x' });
   assert.equal(up.status, 403);
   assert.notEqual((await backend.sql('select name from public.shop_customers where id = $1', [job.customer_id]))[0].name, 'Hijack');
+});
+
+test('two jobs with the same name are not saved (they would print as one line)', { skip }, async () => {
+  const [before] = await backend.sql('select count(*)::int as n from public.shop_jobs');
+  const page = await newPage();
+  await signIn(page, 'tyler@test.local'); await page.waitForSelector('#shList:not([hidden])');
+  await page.click('#shNewMenuBtn'); await page.click('#shNewJobBtn'); await page.waitForSelector('#shEditor:not([hidden])');
+  await page.fill('#shName', 'SAME NAME TEST'); await page.click('#shAddJob');
+  for (const [i, name] of ['Tires', 'tires '].entries()) {
+    const row = page.locator('.sh-line').nth(i);
+    await row.locator('.sh-l-desc').fill(name); await row.locator('.sh-l-hours').fill('1');
+  }
+  await page.click('#shSaveBtn');
+  await page.waitForSelector('#shFormErrors:not([hidden])');
+  assert.match(await text(page, '#shFormErrors'), /Job 2 has the same name as job 1/);
+  const [after] = await backend.sql('select count(*)::int as n from public.shop_jobs');
+  assert.equal(after.n, before.n);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
 });

@@ -86,6 +86,28 @@ test('record a part payment and the rest: board, payments list and invoice show 
   await page.context().close();
 });
 
+test('"Not paid" total is what is still owed, after payments', { skip }, async () => {
+  const b = await backendWith(['2026-11-27-shop-017-job-payments.sql']);
+  const page = await signedInPage(b);
+  const summary = async () => {
+    await page.click('button[data-filter="unpaid"]');
+    return page.locator('#shUnpaidSummary').innerText();
+  };
+  assert.equal(await summary(), '1 job not fully paid · $300.00 still owed');
+  await card(page).getByRole('button', { name: 'Payments' }).click();
+  await page.waitForSelector('#shPayments:not([hidden])');
+  await page.fill('#shPayAmount', '100');
+  await page.selectOption('#shPayMethod', 'cash');
+  await page.click('#shPaySave');
+  await page.waitForFunction(() => /\$200\.00/.test(document.querySelector('#shPayDue')?.textContent || ''));
+  await page.click('#shPayBack');
+  await page.waitForSelector('#shList:not([hidden])');
+  assert.equal(await summary(), '1 job not fully paid · $200.00 still owed');
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+  await b.close();
+});
+
 test('voiding a payment puts the balance back', { skip }, async () => {
   const page = await signedInPage(withPay);
   await card(page).getByRole('button', { name: 'Payments' }).click();
