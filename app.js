@@ -109,6 +109,8 @@ const App = {
     });
 
     if (screenName === 'shop' || screenName === 'profile') this.refreshDadsTally();
+    // Opening SOS asks for a fresh fix, so a share is less likely to send an old spot.
+    if (screenName === 'emergency') MapModule.requestOneFix?.();
 
     // Invalidate map if switching back to map
     if (screenName === 'map' && MapModule.map) {
@@ -521,7 +523,8 @@ const App = {
     const coordsEl = document.getElementById('locationCoords');
 
     locationLink.href = link;
-    coordsEl.textContent = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+    const age = this.oldFixAge(MapModule.currentLocation);
+    coordsEl.textContent = `${lat.toFixed(6)}, ${lon.toFixed(6)}` + (age ? ` (last known, ${age} old)` : '');
     locationDisplay.style.display = '';
 
     // Only say it was shared or copied after that really happens.
@@ -544,7 +547,7 @@ const App = {
     if (navigator.share) {
       navigator.share({
         title: 'Emergency — My Location',
-        text: `I need help. This is my current location: ${link}`,
+        text: `I need help. This is ${this.locationWords(MapModule.currentLocation)}: ${link}`,
         url: link,
       }).then(() => {
         status.textContent = 'Passed to your share app. Check that the message was sent:';
@@ -570,7 +573,8 @@ const App = {
     const profile = Storage.getProfile();
     const contacts = profile.emergencyContacts || [];
 
-    let message = `EMERGENCY ALERT: I need help.\nLocation: ${link}`;
+    const age = this.oldFixAge(MapModule.currentLocation);
+    let message = `EMERGENCY ALERT: I need help.\n${age ? `Last known location (${age} old)` : 'Location'}: ${link}`;
     if (contacts.length > 0) {
       message += `\n\nEmergency contacts:\n${contacts.map(c => `${c.name}: ${c.phone}`).join('\n')}`;
     }
@@ -595,11 +599,24 @@ const App = {
     return digits ? (text.startsWith('+') ? '+' : '') + digits : '';
   },
 
+  // How old a GPS fix is ("12 min", "3 hr"), or '' while it is under 2 minutes.
+  oldFixAge(fix) {
+    const mins = fix && fix.at ? Math.floor((Date.now() - fix.at) / 60000) : 0;
+    if (mins < 2) return '';
+    return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} hr`;
+  },
+
+  // Never call an old fix "current": helpers would go to the wrong place.
+  locationWords(fix) {
+    const age = this.oldFixAge(fix);
+    return age ? `my last known location (${age} old)` : 'my current location';
+  },
+
   // A text message the rider still has to send. "?&body=" is read by iPhone and Android.
   locationTextHref(number) {
     const at = MapModule.currentLocation;
     const body = at
-      ? `I need help. This is my current location: https://www.google.com/maps?q=${at.lat},${at.lon}`
+      ? `I need help. This is ${this.locationWords(at)}: https://www.google.com/maps?q=${at.lat},${at.lon}`
       : 'I need help. My phone could not get my location. Please call me.';
     return `sms:${number}?&body=${encodeURIComponent(body)}`;
   },
