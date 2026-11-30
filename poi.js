@@ -250,27 +250,34 @@ const PoiModule = {
     };
 
     let sawTodayRule = false;
-    let closesAt = null, opensAt = null;
+    let opensAt = null;
+    // Today's hours. A later rule naming today replaces an earlier one
+    // ("Mo-Su 09:00-17:00; Tu off" is closed on Tuesday), so read every rule
+    // before deciding.
+    let spans = [];
     for (const chunk of s.split(';')) {
-      const c = chunk.trim();
+      const c = chunk.trim().replace(/^ph\s*,\s*/, '');
       if (!c) continue;
       const dayPart = (c.match(/^((?:su|mo|tu|we|th|fr|sa)(?:-(?:su|mo|tu|we|th|fr|sa))?(?:,(?:su|mo|tu|we|th|fr|sa)(?:-(?:su|mo|tu|we|th|fr|sa))?)*)/) || [])[1];
       if (dayPart && !appliesToday(dayPart)) continue;
-      if (/off|closed/.test(c) && dayPart) { sawTodayRule = true; continue; }
+      // Plain "days then hours/off" only: "Su[1] off" (first Sunday) replaces nothing.
+      const plain = !!dayPart && /^(?:,\s*ph)?:?\s+(?:\d|off\b|closed\b)/.test(c.slice(dayPart.length));
+      if (/off|closed/.test(c) && dayPart) { sawTodayRule = true; if (plain) spans = []; continue; }
       const times = [...c.matchAll(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/g)];
       if (!times.length) continue;
       sawTodayRule = true;
-      for (const m of times) {
-        const open = (+m[1]) * 60 + (+m[2]);
-        let close = (+m[3]) * 60 + (+m[4]);
-        const overnight = close <= open;
-        if (overnight) close += 1440;
-        const cur = (overnight && nowMin < open) ? nowMin + 1440 : nowMin;
-        if (cur >= open && cur <= close) {
-          return { state: 'open', minsToClose: close - cur };
-        }
-        if (nowMin < open && (opensAt == null || open < opensAt)) opensAt = open;
+      spans = plain ? times : spans.concat(times);
+    }
+    for (const m of spans) {
+      const open = (+m[1]) * 60 + (+m[2]);
+      let close = (+m[3]) * 60 + (+m[4]);
+      const overnight = close <= open;
+      if (overnight) close += 1440;
+      const cur = (overnight && nowMin < open) ? nowMin + 1440 : nowMin;
+      if (cur >= open && cur <= close) {
+        return { state: 'open', minsToClose: close - cur };
       }
+      if (nowMin < open && (opensAt == null || open < opensAt)) opensAt = open;
     }
     if (!sawTodayRule) return { state: 'unknown' };
     return { state: 'closed', minsToOpen: opensAt != null ? opensAt - nowMin : null };
