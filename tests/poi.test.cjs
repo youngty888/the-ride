@@ -67,3 +67,26 @@ test('Store group finds both shops and mechanics', async () => {
   const out = await P.searchNearby(P.group('store').subs, 1, 1, 10);
   assert.equal(out.map(p => p.cat).sort().join(), 'mechanic,store');
 });
+
+// 2026-11-29 is a Sunday, 2026-12-01 a Tuesday, 2026-12-04 a Friday.
+const at = (day, h, m = 0) => new Date(2026, day > 20 ? 10 : 11, day, h, m);
+test('a later "off" rule closes that day instead of showing "Open now"', () => {
+  const P = load();
+  assert.equal(P.parseHours('Mo-Su 11:00-22:00; Tu off', at(1, 12)).state, 'closed');
+  assert.equal(P.parseHours('Mo-Su 11:00-22:00; Su,PH off', at(29, 12)).state, 'closed');
+  assert.equal(P.parseHours('Mo-Su 11:00-22:00; PH,Su off', at(29, 12)).state, 'closed');
+  assert.equal(P.parseHours('Mo-Su 11:00-22:00; Tu off', at(4, 12)).state, 'open');
+});
+test('later hours for a day replace the earlier ones', () => {
+  const P = load();
+  assert.equal(P.parseHours('Mo-Su 06:00-23:00; Su 08:00-20:00', at(29, 21)).state, 'closed');
+  assert.equal(P.parseHours('Mo-Su 06:00-23:00; Su 08:00-20:00', at(29, 19)).minsToClose, 60);
+  assert.equal(P.parseHours('Mo-Su 06:00-22:00; Fr-Sa 06:00-24:00', at(4, 23)).state, 'open');
+});
+test('split shifts, holiday-only and first-Sunday rules keep working', () => {
+  const P = load();
+  assert.equal(P.parseHours('Mo-Fr 08:00-12:00,13:00-18:00', at(1, 9)).state, 'open');
+  assert.equal(P.parseHours('Mo-Fr 08:00-12:00,13:00-18:00', at(1, 12, 30)).minsToOpen, 30);
+  assert.equal(P.parseHours('Mo-Su 09:00-17:00; Dec 25 off', at(1, 10)).state, 'open');
+  assert.equal(P.parseHours('Mo-Su 09:00-17:00; Su[1] off', at(29, 10)).state, 'open');
+});
