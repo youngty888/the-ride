@@ -927,6 +927,13 @@
     validate(calc) {
       const errs = calc.errors.filter(e => !/description is required/.test(e));
       this.readJobs().forEach((u, i) => { if (!u.empty && !u.job.name) errs.push(`Job ${i + 1}: enter what the job is (like Brakes).`); });
+      // Lines are stored by job name, so two rows with one name come back (and print) as one.
+      const seen = new Map();
+      this.readJobs().forEach((u, i) => {
+        const key = u.job.name.toLowerCase(); if (u.empty || !key) return;
+        if (seen.has(key)) errs.push(`Job ${i + 1} has the same name as job ${seen.get(key)}. Give each its own name (like Tires front and Tires rear) so each prints on its own line.`);
+        else seen.set(key, i + 1);
+      });
       if (!$('shName').value.trim()) errs.unshift('Customer name is required.');
       if (!$('shJobDate').value) errs.push('Date is required.');
       if (!this.form.noBike) {

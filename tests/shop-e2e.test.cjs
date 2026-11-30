@@ -461,3 +461,22 @@ test('direct API calls by a non-staff account are refused', { skip }, async () =
   assert.equal(up.status, 403);
   assert.notEqual((await backend.sql('select name from public.shop_customers where id = $1', [job.customer_id]))[0].name, 'Hijack');
 });
+
+test('two jobs with the same name are not saved (they would print as one line)', { skip }, async () => {
+  const [before] = await backend.sql('select count(*)::int as n from public.shop_jobs');
+  const page = await newPage();
+  await signIn(page, 'tyler@test.local'); await page.waitForSelector('#shList:not([hidden])');
+  await page.click('#shNewMenuBtn'); await page.click('#shNewJobBtn'); await page.waitForSelector('#shEditor:not([hidden])');
+  await page.fill('#shName', 'SAME NAME TEST'); await page.click('#shAddJob');
+  for (const [i, name] of ['Tires', 'tires '].entries()) {
+    const row = page.locator('.sh-line').nth(i);
+    await row.locator('.sh-l-desc').fill(name); await row.locator('.sh-l-hours').fill('1');
+  }
+  await page.click('#shSaveBtn');
+  await page.waitForSelector('#shFormErrors:not([hidden])');
+  assert.match(await text(page, '#shFormErrors'), /Job 2 has the same name as job 1/);
+  const [after] = await backend.sql('select count(*)::int as n from public.shop_jobs');
+  assert.equal(after.n, before.n);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
