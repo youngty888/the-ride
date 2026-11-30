@@ -275,8 +275,15 @@
       if (this.filter === 'closed') rows.sort((x, y) => String(y.closed_at || y.updated_at || '').localeCompare(String(x.closed_at || x.updated_at || '')));
       const sum = $('shUnpaidSummary');
       if (this.filter === 'unpaid' && rows.length) {
-        const cents = rows.reduce((n, j) => n + ShCalc.centsOf(j.total_amount ?? 0), 0n);
-        sum.textContent = `${rows.length} job${rows.length === 1 ? '' : 's'} not fully paid · ${ShCalc.money(cents)} total on those jobs`; sum.hidden = false;
+        // With shop-017 on the server, take off what has already been paid on each job.
+        const cents = rows.reduce((n, j) => {
+          const due = ShCalc.centsOf(this.balances?.[j.id]?.balance_due ?? j.total_amount ?? 0);
+          return n + (due > 0n ? due : 0n);
+        }, 0n);
+        const noAmount = this.balances ? rows.filter(j => j.payment_status === 'partial' && !this.balances[j.id]?.has_payments).length : 0;
+        sum.textContent = `${rows.length} job${rows.length === 1 ? '' : 's'} not fully paid · ${ShCalc.money(cents)} ${this.balances ? 'still owed' : 'total on those jobs'}`
+          + (noAmount ? ` · ${noAmount} marked Part paid with no payment recorded (counted in full)` : '');
+        sum.hidden = false;
       } else sum.hidden = true;
       const box = $('shJobsList');
       if (!rows.length) {
