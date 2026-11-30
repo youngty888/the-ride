@@ -188,8 +188,12 @@ const App = {
       this.updateTotalMiles();
       this.renderProfile();
       this.renderGarage();
-      const message = `Ride saved: ${result.miles} miles, ${result.duration} min`;
-      if (reason === 'manual') alert(message); else this.toast(message);
+      const summary = `${result.miles} miles, ${result.duration} min`;
+      const message = result.saved === false
+        ? `Ride NOT saved, this device is out of storage space. Write it down: ${summary}`
+        : `Ride saved: ${summary}`;
+      // A lost ride must not vanish with a toast, however the ride ended.
+      if (reason === 'manual' || result.saved === false) alert(message); else this.toast(message);
     }
     return result;
   },
@@ -738,7 +742,10 @@ const App = {
       bike.serviceRecords = existing.serviceRecords;
     }
 
-    Storage.saveBike(bike);
+    if (Storage.saveBike(bike) === false) {
+      this.toast('Bike not saved: this device is out of storage space.');
+      return;
+    }
     this.hideOverlay('overlay-bike-form');
     this.renderGarage();
   },
@@ -943,7 +950,10 @@ const App = {
       notes,
     });
 
-    Storage.saveBike(bike);
+    if (Storage.saveBike(bike) === false) {
+      alert('Service record not saved: this device is out of storage space.');
+      return;
+    }
     this.showBikeDetail(bikeId); // Re-render
   },
 
@@ -1001,7 +1011,10 @@ const App = {
       ],
     };
 
-    Storage.savePack(pack);
+    if (Storage.savePack(pack) === false) {
+      this.toast('Pack not saved: this device is out of storage space.');
+      return;
+    }
     this.hideOverlay('overlay-pack-form');
     this.renderPacks();
   },
@@ -1868,7 +1881,10 @@ const App = {
     profile.gasInterval = parseInt(document.getElementById('profileGasInterval').value);
     profile.region = document.getElementById('profileRegion').value;
     profile.bio = document.getElementById('profileBio').value;
-    Storage.saveProfile(profile);
+    if (Storage.saveProfile(profile) === false) {
+      this.toast('Profile not saved: this device is out of storage space.');
+      return;
+    }
     this.hideOverlay('overlay-profile-form');
     this.renderProfile();
     this.updateTotalMiles();

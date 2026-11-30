@@ -961,7 +961,10 @@ const RouteModule = {
       ratingCount: 0,
       comments: [],
     };
-    Storage.saveRoute(route);
+    if (Storage.saveRoute(route) === false) {
+      this.status('Route not saved: this device is out of storage space.', 'plan-status-error');
+      return;
+    }
     this.loadedRouteId = route.id;
     this.status(`Saved <strong>${App.escapeHtml(name)}</strong> to your routes.`, 'plan-status-ok');
     this.renderSaved();
@@ -998,7 +1001,9 @@ const RouteModule = {
       const r = Storage.getRoute(b.dataset.id);
       const notes = prompt('Notes for this route:', r.notes || '');
       if (notes === null) return;
-      r.notes = notes; Storage.saveRoute(r); this.renderSaved();
+      r.notes = notes;
+      if (Storage.saveRoute(r) === false) alert('Note not saved: this device is out of storage space.');
+      this.renderSaved();
     }));
   },
 

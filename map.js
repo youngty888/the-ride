@@ -562,6 +562,7 @@ const MapModule = {
     this.persistBikeMileage(true);
 
     // Save ride
+    let saved = true;
     if (miles > 0) {
       const ride = {
         id: Storage.genId(),
@@ -572,7 +573,7 @@ const MapModule = {
         bikeName: this.activeBikeName,
         startedBy: this.trackingSource,
       };
-      Storage.saveRide(ride);
+      saved = Storage.saveRide(ride) !== false;
     }
 
     // Reset display
@@ -588,7 +589,7 @@ const MapModule = {
       this.ridePathCoords = [];
     }
 
-    const result = { miles, duration, bikeId: this.activeBikeId, bikeName: this.activeBikeName, source: this.trackingSource };
+    const result = { saved, miles, duration, bikeId: this.activeBikeId, bikeName: this.activeBikeName, source: this.trackingSource };
     this.activeBikeId = null;
     this.activeBikeName = '';
     this.trackingSource = 'manual';
