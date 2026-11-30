@@ -70,6 +70,16 @@
     return node;
   }
 
+  // ---------- boxes opened on a card ----------
+  // The board redraws every minute, which would wipe a half-filled box (or the
+  // photos just picked), so it waits while any box is open.
+  const panelOpen = () => !!document.querySelector('#twMain [data-k="extra"]:not(:empty)');
+  function openPanel(extra, box) {
+    const bar = el('div', null, 'tw-inline');
+    bar.append(btn('Close', () => { extra.replaceChildren(); load(true); }), el('span', 'New tows wait to show while this is open.', 'sh-muted'));
+    extra.replaceChildren(box, bar);
+  }
+
   // ---------- before-tow photos (shop-018) ----------
   // Taken at the pickup spot before it goes on the trailer. Each one is stamped
   // with the server time and who took it, and can't be changed or deleted.
@@ -108,7 +118,7 @@
     }, true);
     const pick = el('label', 'Take or pick photos'); pick.append(input);
     box.append(grid, pick, save);
-    extra.replaceChildren(box);
+    openPanel(extra, box);
   }
 
   function inlineForm(extra, fields, submitLabel, onSubmit) {
@@ -123,7 +133,7 @@
     }
     const b = el('button', submitLabel, 'sh-btn sh-btn-primary'); b.type = 'submit'; f.append(b);
     f.addEventListener('submit', async e => { e.preventDefault(); b.disabled = true; try { await onSubmit(new FormData(f)); } finally { b.disabled = false; } });
-    extra.replaceChildren(f); f.querySelector('input,select')?.focus();
+    openPanel(extra, f); f.querySelector('input,select')?.focus();
   }
 
   const priceForm = (extra, t) => inlineForm(extra, [
@@ -146,7 +156,7 @@
       const box = el('div'); const input = el('input'); input.readOnly = true; input.value = url;
       box.append(el('p', 'Text or email this link to the customer. They read and sign the waiver there.', 'sh-muted'), input);
       if (navigator.clipboard) box.append(btn('Copy link', async () => { await navigator.clipboard.writeText(url); msg('Waiver link copied.'); }));
-      extra.replaceChildren(box);
+      openPanel(extra, box);
     } catch { /* message shown */ }
   }
 
@@ -157,7 +167,7 @@
       box.append(el('p', `Signed by ${w.name} on ${when(w.signed_at)} (waiver ${w.version})`, 'sh-muted'));
       const img = el('img', null, 'tw-sig'); img.alt = 'Customer signature'; if (/^data:image\/png;base64,/.test(w.signature || '')) img.src = w.signature;
       const body = el('pre', w.body); body.style.whiteSpace = 'pre-wrap'; body.style.fontSize = '.85rem';
-      box.append(img, body); extra.replaceChildren(box);
+      box.append(img, body); openPanel(extra, box);
     } catch { /* message shown */ }
   }
 
@@ -186,8 +196,14 @@
     $('twDutyForm').hidden = !me.crew_member;
   }
 
-  async function load() {
-    try { tows = await call('shop_tow_board', { p_days: 30 }); renderLists(); } catch { /* message shown */ }
+  // auto: a timed refresh, which must not redraw over an open box.
+  async function load(auto) {
+    if (auto && panelOpen()) return;
+    try {
+      const rows = await call('shop_tow_board', { p_days: 30 });
+      if (auto && panelOpen()) return; // opened while we were waiting
+      tows = rows; renderLists();
+    } catch { /* message shown */ }
   }
 
   // ---------- pay ----------
@@ -292,7 +308,7 @@
       e.preventDefault(); const p = Object.fromEntries(new FormData(e.target));
       try { me = await call('shop_tow_save_settings', { p }, 'Tow settings saved. New deliveries use these percents.'); fillSettings(); } catch { /* shown */ }
     });
-    setInterval(() => { if (!document.hidden && me && tab !== 'pay' && tab !== 'settings') load(); }, 60000);
+    setInterval(() => { if (!document.hidden && me && tab !== 'pay' && tab !== 'settings') load(true); }, 60000);
     start();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
