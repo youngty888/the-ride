@@ -41,7 +41,11 @@
   }
 
   async function init() {
-    try { await ShApi.verify(); } catch { $('moBlockedText').textContent = 'Sign in on the shop page first.'; show('moBlocked'); return; }
+    try { await ShApi.verify(); }
+    catch (e) {
+      $('moBlockedText').textContent = e.status === 401 || e.status === 403 ? 'Sign in on the shop page first.' : 'Could not reach the shop. Check your signal and reload.';
+      show('moBlocked'); return;
+    }
     $('moChips').addEventListener('click', e => {
       const b = e.target.closest('[data-p]'); if (!b) return;
       $('moChips').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));

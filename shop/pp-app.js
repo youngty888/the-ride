@@ -44,7 +44,12 @@
       this.bind();
       this.show('ppLoading');
       try { await ShApi.verify(); }
-      catch (e) { return this.signedOut(e.status && e.status !== 401 ? `Could not reach the shop server: ${e.message}` : null); }
+      catch (e) {
+        if (e.status === 401 || e.status === 403) return this.signedOut(null);
+        if (e.status) return this.signedOut(`Could not reach the shop server: ${e.message}`);
+        this.message('Could not reach the shop. Check your signal and reload.', true);
+        return this.signedOut(null);
+      }
       let ok = false;
       try { ok = await ShApi.rpc('shop_has_staff_access', {}); } catch (e) { return this.signedOut(`Could not check shop access: ${e.message}`); }
       if (ok !== true) return this.signedOut('This account is not on the shop staff list.');
