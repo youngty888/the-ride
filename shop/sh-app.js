@@ -94,6 +94,7 @@
       $('shPoDesc').addEventListener('change', () => this.fillPartCost());
       $('shEstimateForm').addEventListener('submit', e => { e.preventDefault(); this.save(); });
       $('shEstimateForm').addEventListener('input', () => { if (this.form) { this.form.dirty = true; this.recalc(); } });
+      $('shEstimateForm').addEventListener('keydown', e => this.enterMovesOn(e));
       $('shCancelBtn').addEventListener('click', () => { if (this.confirmLeave()) this.show('shList'); });
       $('shCustomerPick').addEventListener('change', () => this.pickCustomer($('shCustomerPick').value));
       $('shBikePick').addEventListener('change', () => this.pickBike($('shBikePick').value));
@@ -847,10 +848,27 @@
       box.replaceChildren(...saved, ...pending);
     },
 
+    // Enter (or the phone keyboard's Next key) moves to the next box; it used to save a
+    // half-written estimate. On the last job's Hours it starts a new job. Ctrl/Cmd+Enter saves.
+    enterMovesOn(e) {
+      const t = e.target;
+      if (e.key !== 'Enter' || e.isComposing || t.tagName !== 'INPUT' || t.type === 'file') return;
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) return this.save();
+      const row = t.closest('.sh-line');
+      if (row && t.classList.contains('sh-l-hours') && row === $('shJobLines').lastElementChild && !this.readJobs().at(-1).empty) {
+        this.form.dirty = true;
+        return this.addJob().querySelector('.sh-l-desc').focus();
+      }
+      const boxes = [...$('shEstimateForm').querySelectorAll('input, select, textarea, #shSaveBtn')]
+        .filter(b => !b.readOnly && !b.disabled && b.type !== 'file' && b.getClientRects().length);
+      boxes[boxes.indexOf(t) + 1]?.focus();
+    },
+
     // One row per job: name, parts price, our cost (internal), hours (pick or
     // type), labor (hours x the shop rate, filled in), amount.
     addJob(it = {}) {
-      const field = (cls, label, props) => el('label', { class: `sh-lf sh-f-${cls}` }, el('span', { text: label }), el('input', { class: `sh-l-${cls}`, 'aria-label': label, autocomplete: 'off', ...props }));
+      const field = (cls, label, props) => el('label', { class: `sh-lf sh-f-${cls}` }, el('span', { text: label }), el('input', { class: `sh-l-${cls}`, 'aria-label': label, autocomplete: 'off', enterkeyhint: 'next', ...props }));
       const row = el('div', { class: 'sh-line sh-lines-job', dataset: { rate: it.rate || '' } },
         field('desc', 'Job', { placeholder: 'e.g. Brake pads', list: 'shJobNames', value: it.name || '' }),
         field('parts', 'Parts', { inputmode: 'decimal', placeholder: '0.00', value: it.parts || '' }),
