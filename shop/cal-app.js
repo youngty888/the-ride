@@ -28,7 +28,10 @@
       this.bind();
       this.show('caLoading');
       try { const s = await ShApi.verify(); this.me = s.user; }
-      catch (e) { return this.signedOut(e.status && e.status !== 401 && e.status !== 403 ? `Could not reach the shop server: ${e.message}` : null); }
+      catch (e) {
+        if (e.status === 401 || e.status === 403) return this.signedOut(null);
+        return this.signedOut(e.status ? `Could not reach the shop server: ${e.message}` : 'Could not reach the shop. Check your signal and reload.');
+      }
       let ok = false;
       try { ok = (await ShApi.rpc('shop_has_staff_access', {})) === true; } catch (e) { return this.signedOut(`Could not check shop access: ${e.message}`); }
       if (!ok) return this.signedOut(null, 'This account is not on the shop staff list.');
@@ -45,8 +48,8 @@
     message(text, bad = false) { const m = $('caMsg'); m.textContent = text || ''; m.hidden = !text; m.classList.toggle('sh-msg-error', !!bad); },
 
     bind() {
-      $('caPrev').addEventListener('click', () => { this.month.setMonth(this.month.getMonth() - 1); this.renderMonth(); });
-      $('caNext').addEventListener('click', () => { this.month.setMonth(this.month.getMonth() + 1); this.renderMonth(); });
+      $('caPrev').addEventListener('click', () => this.shiftMonth(-1));
+      $('caNext').addEventListener('click', () => this.shiftMonth(1));
       $('caToday').addEventListener('click', () => { const n = new Date(); this.month = new Date(n.getFullYear(), n.getMonth(), 1); this.day = ymd(n); this.renderMonth(); });
       $('caNewBtn').addEventListener('click', () => this.openForm(null));
       $('caAddDay').addEventListener('click', () => this.openForm(null, this.day));
@@ -88,6 +91,14 @@
 
     onDay(key) { return this.appts.filter(a => ymd(new Date(a.starts_at)) === key).sort((a, b) => String(a.starts_at).localeCompare(String(b.starts_at))); },
     openMonth() { this.renderMonth(); this.show('caMonth'); },
+    // The picked day moves with the month, so "+ Add on this day" never adds to a day you can't see.
+    shiftMonth(n) {
+      this.month = new Date(this.month.getFullYear(), this.month.getMonth() + n, 1);
+      const now = new Date();
+      const thisMonth = now.getFullYear() === this.month.getFullYear() && now.getMonth() === this.month.getMonth();
+      this.day = ymd(thisMonth ? now : this.month);
+      this.renderMonth();
+    },
 
     renderMonth() {
       const m = this.month; const grid = $('caGrid');

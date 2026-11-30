@@ -119,7 +119,7 @@
       let s;
       try { s = await ShApi.verify(); }
       catch (e) {
-        if (e.status && e.status !== 401 && e.status !== 403) { this.message(`Could not reach the shop server: ${e.message}`, true); }
+        if (e.status !== 401 && e.status !== 403) this.message(e.status ? `Could not reach the shop server: ${e.message}` : 'Could not reach the shop. Check your signal and reload.', true);
         this.show('shSignIn'); return;
       }
       this.user = s.user;

@@ -133,7 +133,8 @@ const MapModule = {
       const moved = Geo.distMi(this.currentLocation.lat, this.currentLocation.lon, lat, lon);
       if (moved > 0.01) this.lastHeading = Geo.bearing(this.currentLocation.lat, this.currentLocation.lon, lat, lon);
     }
-    this.currentLocation = { lat, lon, accuracy, speedMph: this.speed, heading: this.lastHeading };
+    // `at` is when the phone took this fix, so the SOS screen can say when it is old.
+    this.currentLocation = { lat, lon, accuracy, speedMph: this.speed, heading: this.lastHeading, at: pos.timestamp || Date.now() };
 
     // BATTERY: marker redraws are skipped while the page is hidden or the map
     // screen isn't the one on screen.
@@ -201,6 +202,7 @@ const MapModule = {
               lat: pos.coords.latitude,
               lon: pos.coords.longitude,
               accuracy: pos.coords.accuracy,
+              at: pos.timestamp || Date.now(),
             };
             resolve();
           },
