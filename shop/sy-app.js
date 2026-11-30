@@ -110,12 +110,19 @@
 
   async function loadShop() {
     msg('');
-    let ok = false;
+    let ok = false; let unreachable = false;
     try { await ShApi.verify(); ok = (await ShApi.rpc('shop_has_staff_access', {})) === true; }
-    catch (e) { if (e.status && e.status !== 401 && e.status !== 403) msg(`Could not reach the shop: ${e.message}`, true); }
+    catch (e) {
+      if (e.status !== 401 && e.status !== 403) {
+        unreachable = true;
+        msg(e.status ? `Could not reach the shop: ${e.message}` : 'Could not reach the shop. Check your signal, then tap Refresh data.', true);
+      }
+    }
     if (!ok) {
       renderBoard([], {}, {}); renderParts([], {}, {});
-      $('syAsOf').textContent = 'Not signed in to the shop, so the job board and numbers are blank for hand entry. Sign in on the shop page, then tap Refresh data.';
+      $('syAsOf').textContent = unreachable
+        ? 'Could not reach the shop, so the job board and numbers are blank for hand entry. Tap Refresh data to try again.'
+        : 'Not signed in to the shop, so the job board and numbers are blank for hand entry. Sign in on the shop page, then tap Refresh data.';
       return;
     }
     try {
