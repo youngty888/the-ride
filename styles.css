@@ -2557,6 +2557,18 @@ summary:focus-visible,
   outline-offset: 2px;
 }
 
+/* --- Community > Events: dated notices (events.js) --- */
+.local-events h2 { font-size: var(--text-base); margin: var(--space-3) 0; }
+.local-events .events-item {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.local-events .events-item a { align-self: flex-start; padding: var(--space-2) 0; }
+/* No "No events yet" under a list of events. */
+.local-events:not(:empty) ~ #eventsList .empty-state { display: none; }
+
 /* --- Heads-up banner (events.js) --- */
 .events-banner {
   position: absolute;

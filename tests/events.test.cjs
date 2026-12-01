@@ -39,3 +39,24 @@ test('banner: notices sit in a scrolling box with the close button outside it', 
   const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
   assert.match(css, /\.events-scroll\s*\{[^}]*max-height[^}]*overflow-y:\s*auto/);
 });
+test('upcoming(): keeps future events, drops past and junk, soonest first', () => {
+  const l = [
+    {id: 'later', title: 'L', start: '2027-03-17', end: '2027-04-04'},
+    {id: 'past', title: 'P', start: '2026-11-01', end: '2026-11-30'},
+    null, {id: 'noend', title: 'N'},
+    {id: 'today', title: 'T', start: '2026-11-28', end: '2026-12-01'}
+  ];
+  assert.deepEqual(Events.upcoming(l, new Date(2026, 11, 1)).map(e => e.id), ['today', 'later']);
+  assert.deepEqual(Events.upcoming(null), []);
+});
+test('renderList(): fills Community > Events, escapes text, stays empty with nothing to show', () => {
+  const host = {innerHTML: ''};
+  global.document = {getElementById: id => id === 'localEvents' ? host : null};
+  try {
+    Events.renderList([]);
+    assert.equal(host.innerHTML, '');
+    Events.renderList([{id: 'a', title: '<img>', source: 'javascript:alert(1)'}]);
+  } finally { delete global.document; }
+  assert.match(host.innerHTML, /Coming up[\s\S]*&lt;img&gt;/);
+  assert.doesNotMatch(host.innerHTML, /<img>|javascript:/);
+});
