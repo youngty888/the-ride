@@ -1925,9 +1925,15 @@ const App = {
     const reminders = [];
     const mileage = bike.mileage || 0;
 
-    // Find last oil change
+    // "Last" means the highest mileage, not the record typed in most recently:
+    // riders add older services later.
     const services = bike.serviceRecords || [];
-    const lastOil = services.find(s => s.type.toLowerCase().includes('oil'));
+    const lastService = word => services
+      .filter(s => s.type.toLowerCase().includes(word))
+      .sort((a, b) => (b.miles || 0) - (a.miles || 0))[0];
+
+    // Find last oil change
+    const lastOil = lastService('oil');
     if (lastOil) {
       const milesSinceOil = mileage - (lastOil.miles || 0);
       if (milesSinceOil >= 4000) {
@@ -1949,7 +1955,7 @@ const App = {
     }
 
     // Find last tire replacement
-    const lastTire = services.find(s => s.type.toLowerCase().includes('tire'));
+    const lastTire = lastService('tire');
     if (lastTire) {
       const milesSinceTire = mileage - (lastTire.miles || 0);
       if (milesSinceTire >= 8000) {
@@ -1961,7 +1967,7 @@ const App = {
     }
 
     // Brake check
-    const lastBrake = services.find(s => s.type.toLowerCase().includes('brake'));
+    const lastBrake = lastService('brake');
     if (lastBrake) {
       const milesSinceBrake = mileage - (lastBrake.miles || 0);
       if (milesSinceBrake >= 12000) {
