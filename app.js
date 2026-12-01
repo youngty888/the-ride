@@ -1806,8 +1806,6 @@ const App = {
     const products = items.map(id => this.shopProducts.find(product => product.id === id)).filter(Boolean);
     const request = { id: Storage.genId(), createdAt: new Date().toISOString(), items, rider: profile.name, bike, status: 'email-opened' };
     Storage.saveInstallRequest(request);
-    Storage.saveCart([]);
-    this.updateCartCount();
     this.hideOverlay('overlay-cart');
     const bikeLine = bike ? `${bike.year || ''} ${bike.make || ''} ${bike.model || ''}`.trim() : 'Motorcycle details not added yet';
     const body = [
@@ -1820,6 +1818,8 @@ const App = {
       'Please contact me to confirm fitment, installed price, and availability.'
     ].join('\n');
     const mailtoUrl = `mailto:info@siccycles.com?subject=${encodeURIComponent('RIDE install quote request')}&body=${encodeURIComponent(body)}`;
+    // RIDE can't tell whether an email app opened or Send was pressed, so the list stays.
+    this.toast('Not sent yet: press Send in your email. No email app? Call (520) 420-4214. Your list is kept.');
     window.open(mailtoUrl, '_self');
   },
 
