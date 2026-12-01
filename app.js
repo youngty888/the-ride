@@ -1162,7 +1162,12 @@ const App = {
       const name = prompt('Rider name:');
       if (!name) return;
       const level = prompt('Riding level (Novice/Expert/Demon):', 'Novice') || 'Novice';
-      const miles = parseInt(prompt('Total miles:', '0') || '0');
+      const entered = (prompt('Total miles:', '0') || '').trim();
+      const miles = entered ? this.parseMiles(entered) : 0;
+      if (miles === null) {
+        alert('Enter the miles as a number, like 12500. The rider was not added.');
+        return;
+      }
 
       pack.members.push({
         id: Storage.genId(),
