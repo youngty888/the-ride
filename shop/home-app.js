@@ -43,7 +43,9 @@
     const list = $('hmAppts');
     if (!appts) { list.replaceChildren(note('The shop calendar shows here once the shop-011 database file is run on the server.')); return; }
     const now = Date.now(), end = now + 7 * 86400000;
-    const soon = appts.filter(a => !a.cancelled && new Date(a.ends_at || a.starts_at).getTime() >= now - 3600000 && new Date(a.starts_at).getTime() <= end);
+    // All-day ones have no end time, so they last until midnight; timed ones linger for an hour.
+    const stillOn = a => a.all_day ? new Date(a.starts_at).setHours(23, 59, 59, 999) >= now : new Date(a.ends_at || a.starts_at).getTime() >= now - 3600000;
+    const soon = appts.filter(a => !a.cancelled && stillOn(a) && new Date(a.starts_at).getTime() <= end);
     list.replaceChildren(...(soon.length ? soon.slice(0, 8).map(a => li(whenText(a), a.title, a.visibility === 'personal' ? 'personal' : null))
       : [note('Nothing on the calendar for the next 7 days.')]));
   }
