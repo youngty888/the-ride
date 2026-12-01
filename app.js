@@ -2226,13 +2226,12 @@ const App = {
       return '<p class="empty-state">No ratings yet. This rider is new.</p>';
     }
 
-    // Calculate averages
-    const avg = (key) => {
-      const vals = ratings.map(r => r[key] || 0).filter(v => v > 0);
-      return vals.length > 0 ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : '0.0';
+    // A category the rater skipped is saved as 0. Average only the ones they scored.
+    const score = (r) => {
+      const vals = ['safe', 'formation', 'comms', 'onTime', 'withinAbility'].map(k => r[k] || 0).filter(v => v > 0);
+      return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
     };
-
-    const overallAvg = ((parseFloat(avg('safe')) + parseFloat(avg('formation')) + parseFloat(avg('comms')) + parseFloat(avg('onTime')) + parseFloat(avg('withinAbility'))) / 5).toFixed(1);
+    const overallAvg = (ratings.reduce((total, r) => total + score(r), 0) / ratings.length).toFixed(1);
 
     return `
       <div style="margin-bottom:var(--space-3);">
@@ -2242,7 +2241,7 @@ const App = {
         </div>
       </div>
       ${ratings.map(r => {
-        const avgStars = Math.round((r.safe + r.formation + r.comms + r.onTime + r.withinAbility) / 5);
+        const avgStars = Math.round(score(r));
         return `
           <div class="rating-summary">
             <div class="rating-summary-header">
