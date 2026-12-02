@@ -1162,7 +1162,12 @@ const App = {
       const name = prompt('Rider name:');
       if (!name) return;
       const level = prompt('Riding level (Novice/Expert/Demon):', 'Novice') || 'Novice';
-      const miles = parseInt(prompt('Total miles:', '0') || '0');
+      const entered = (prompt('Total miles:', '0') || '').trim();
+      const miles = entered ? this.parseMiles(entered) : 0;
+      if (miles === null) {
+        alert('Enter the miles as a number, like 12500. The rider was not added.');
+        return;
+      }
 
       pack.members.push({
         id: Storage.genId(),
@@ -1801,8 +1806,6 @@ const App = {
     const products = items.map(id => this.shopProducts.find(product => product.id === id)).filter(Boolean);
     const request = { id: Storage.genId(), createdAt: new Date().toISOString(), items, rider: profile.name, bike, status: 'email-opened' };
     Storage.saveInstallRequest(request);
-    Storage.saveCart([]);
-    this.updateCartCount();
     this.hideOverlay('overlay-cart');
     const bikeLine = bike ? `${bike.year || ''} ${bike.make || ''} ${bike.model || ''}`.trim() : 'Motorcycle details not added yet';
     const body = [
@@ -1815,6 +1818,8 @@ const App = {
       'Please contact me to confirm fitment, installed price, and availability.'
     ].join('\n');
     const mailtoUrl = `mailto:info@siccycles.com?subject=${encodeURIComponent('RIDE install quote request')}&body=${encodeURIComponent(body)}`;
+    // RIDE can't tell whether an email app opened or Send was pressed, so the list stays.
+    this.toast('Not sent yet: press Send in your email. No email app? Call (520) 420-4214. Your list is kept.');
     window.open(mailtoUrl, '_self');
   },
 
@@ -1925,9 +1930,15 @@ const App = {
     const reminders = [];
     const mileage = bike.mileage || 0;
 
-    // Find last oil change
+    // "Last" means the highest mileage, not the record typed in most recently:
+    // riders add older services later.
     const services = bike.serviceRecords || [];
-    const lastOil = services.find(s => s.type.toLowerCase().includes('oil'));
+    const lastService = word => services
+      .filter(s => s.type.toLowerCase().includes(word))
+      .sort((a, b) => (b.miles || 0) - (a.miles || 0))[0];
+
+    // Find last oil change
+    const lastOil = lastService('oil');
     if (lastOil) {
       const milesSinceOil = mileage - (lastOil.miles || 0);
       if (milesSinceOil >= 4000) {
@@ -1949,7 +1960,7 @@ const App = {
     }
 
     // Find last tire replacement
-    const lastTire = services.find(s => s.type.toLowerCase().includes('tire'));
+    const lastTire = lastService('tire');
     if (lastTire) {
       const milesSinceTire = mileage - (lastTire.miles || 0);
       if (milesSinceTire >= 8000) {
@@ -1961,7 +1972,7 @@ const App = {
     }
 
     // Brake check
-    const lastBrake = services.find(s => s.type.toLowerCase().includes('brake'));
+    const lastBrake = lastService('brake');
     if (lastBrake) {
       const milesSinceBrake = mileage - (lastBrake.miles || 0);
       if (milesSinceBrake >= 12000) {
@@ -2215,13 +2226,12 @@ const App = {
       return '<p class="empty-state">No ratings yet. This rider is new.</p>';
     }
 
-    // Calculate averages
-    const avg = (key) => {
-      const vals = ratings.map(r => r[key] || 0).filter(v => v > 0);
-      return vals.length > 0 ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : '0.0';
+    // A category the rater skipped is saved as 0. Average only the ones they scored.
+    const score = (r) => {
+      const vals = ['safe', 'formation', 'comms', 'onTime', 'withinAbility'].map(k => r[k] || 0).filter(v => v > 0);
+      return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
     };
-
-    const overallAvg = ((parseFloat(avg('safe')) + parseFloat(avg('formation')) + parseFloat(avg('comms')) + parseFloat(avg('onTime')) + parseFloat(avg('withinAbility'))) / 5).toFixed(1);
+    const overallAvg = (ratings.reduce((total, r) => total + score(r), 0) / ratings.length).toFixed(1);
 
     return `
       <div style="margin-bottom:var(--space-3);">
@@ -2231,7 +2241,7 @@ const App = {
         </div>
       </div>
       ${ratings.map(r => {
-        const avgStars = Math.round((r.safe + r.formation + r.comms + r.onTime + r.withinAbility) / 5);
+        const avgStars = Math.round(score(r));
         return `
           <div class="rating-summary">
             <div class="rating-summary-header">
