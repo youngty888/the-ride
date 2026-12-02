@@ -435,6 +435,12 @@ const MapModule = {
     this.bikeStartMileage = Number(bike?.mileage) || 0;
     this.mileagePersistedAt = 0;
     this.trackingSource = source;
+    // Show zeros until the first GPS fix, not the previous ride's numbers.
+    const zero = { statSpeed: '0', statDistance: '0.0', statTime: '00:00' };
+    for (const id in zero) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = zero[id];
+    }
     this.startGuidance(typeof RouteModule !== 'undefined' && typeof RouteModule.activeRoute === 'function'
       ? RouteModule.activeRoute()
       : null);
