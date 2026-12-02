@@ -345,7 +345,7 @@ const WeatherModule = {
     // The error box and the footer can both show a button, so bind every one.
     document.querySelectorAll('#weatherSection .wx-retry').forEach(b => b.addEventListener('click', () => {
       Storage.set(Storage.KEYS.WEATHER_CACHE, {});
-      WeatherModule.loadForRoute(RouteModule.activeRoute(), RouteModule.departAt);
+      WeatherModule.loadForRoute(RouteModule.activeRoute(), RouteModule.freshDepart());
     }));
   },
 

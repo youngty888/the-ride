@@ -29,6 +29,7 @@ const RouteModule = {
   to: null,
   via: [],             // up to 5 {name, lat, lon}
   departAt: null,      // Date
+  departPicked: false, // true once the rider chooses a time; until then it means "now"
   routes: [],          // OSRM alternatives, augmented
   selectedIdx: 0,
   layers: [],
@@ -492,7 +493,8 @@ const RouteModule = {
     dep.value = this.toLocalInput(new Date());
     dep.addEventListener('change', () => {
       const d = new Date(dep.value);
-      this.departAt = isNaN(d) ? new Date() : d;
+      this.departPicked = !isNaN(d);
+      this.departAt = this.departPicked ? d : new Date();
     });
 
     // Reserve slider
@@ -547,6 +549,21 @@ const RouteModule = {
   toLocalInput(d) {
     const p = n => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  },
+
+  // The app can sit open for hours. Unless the rider picked a time that is still
+  // current, "Rolling out at" means now, not when the app was opened.
+  freshDepart(now = new Date()) {
+    const dep = document.getElementById('planDepart');
+    const d = new Date(dep.value);
+    if (this.departPicked && !isNaN(d) && now - d < 60 * 60 * 1000) {
+      this.departAt = d;
+    } else {
+      this.departPicked = false;
+      this.departAt = now;
+      dep.value = this.toLocalInput(now);
+    }
+    return this.departAt;
   },
 
   useGpsAsOrigin(quiet = false) {
@@ -635,9 +652,7 @@ const RouteModule = {
       return;
     }
 
-    const dep = document.getElementById('planDepart');
-    const d = new Date(dep.value);
-    this.departAt = isNaN(d) ? new Date() : d;
+    this.freshDepart();
 
     this.status(`<div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-line">Finding routes…</div>`, 'plan-status-loading');
     document.getElementById('planResults').innerHTML = '';
@@ -927,7 +942,7 @@ const RouteModule = {
 
   bindWeatherButton() {
     const btn = document.getElementById('btnLoadWeather');
-    if (btn) btn.addEventListener('click', () => WeatherModule.loadForRoute(this.routes[this.selectedIdx], this.departAt));
+    if (btn) btn.addEventListener('click', () => WeatherModule.loadForRoute(this.routes[this.selectedIdx], this.freshDepart()));
   },
 
   /* ---------- Hazard section (delegates to hazards.js) ---------- */
@@ -1013,6 +1028,7 @@ const RouteModule = {
     const r = Storage.getRoute(id);
     if (!r) return;
     this.from = r.from; this.to = r.to; this.via = r.waypoints || [];
+    this.departPicked = false;
     this.departAt = new Date();
 
     document.getElementById('planFrom').value = r.from.name;

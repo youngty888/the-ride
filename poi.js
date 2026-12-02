@@ -229,53 +229,69 @@ const PoiModule = {
       return { state: 'open', always: true };
     }
     const dayKeys = ['su', 'mo', 'tu', 'we', 'th', 'fr', 'sa'];
-    const today = dayKeys[now.getDay()];
     const nowMin = now.getHours() * 60 + now.getMinutes();
 
-    const appliesToday = (spec) => {
-      if (!spec) return true;
-      if (spec.includes('ph')) return false;
-      const ranges = spec.split(',');
-      for (const r of ranges) {
-        const t = r.trim();
-        const dash = t.match(/^(su|mo|tu|we|th|fr|sa)-(su|mo|tu|we|th|fr|sa)$/);
-        if (dash) {
-          let a = dayKeys.indexOf(dash[1]), b = dayKeys.indexOf(dash[2]);
-          const idx = now.getDay();
-          if (a <= b) { if (idx >= a && idx <= b) return true; }
-          else { if (idx >= a || idx <= b) return true; }
-        } else if (t === today) return true;
+    // The hours listed for one weekday (0 = Sunday).
+    const rulesFor = (idx) => {
+      const today = dayKeys[idx];
+      const appliesToday = (spec) => {
+        if (!spec) return true;
+        if (spec.includes('ph')) return false;
+        const ranges = spec.split(',');
+        for (const r of ranges) {
+          const t = r.trim();
+          const dash = t.match(/^(su|mo|tu|we|th|fr|sa)-(su|mo|tu|we|th|fr|sa)$/);
+          if (dash) {
+            let a = dayKeys.indexOf(dash[1]), b = dayKeys.indexOf(dash[2]);
+            if (a <= b) { if (idx >= a && idx <= b) return true; }
+            else { if (idx >= a || idx <= b) return true; }
+          } else if (t === today) return true;
+        }
+        return false;
+      };
+
+      let sawTodayRule = false;
+      // This day's hours. A later rule naming today replaces an earlier one
+      // ("Mo-Su 09:00-17:00; Tu off" is closed on Tuesday), so read every rule
+      // before deciding.
+      let spans = [];
+      for (const chunk of s.split(';')) {
+        const c = chunk.trim().replace(/^ph\s*,\s*/, '');
+        if (!c) continue;
+        const dayPart = (c.match(/^((?:su|mo|tu|we|th|fr|sa)(?:-(?:su|mo|tu|we|th|fr|sa))?(?:,(?:su|mo|tu|we|th|fr|sa)(?:-(?:su|mo|tu|we|th|fr|sa))?)*)/) || [])[1];
+        if (dayPart && !appliesToday(dayPart)) continue;
+        // Plain "days then hours/off" only: "Su[1] off" (first Sunday) replaces nothing.
+        const plain = !!dayPart && /^(?:,\s*ph)?:?\s+(?:\d|off\b|closed\b)/.test(c.slice(dayPart.length));
+        if (/off|closed/.test(c) && dayPart) { sawTodayRule = true; if (plain) spans = []; continue; }
+        const times = [...c.matchAll(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/g)];
+        if (!times.length) continue;
+        sawTodayRule = true;
+        spans = plain ? times : spans.concat(times);
       }
-      return false;
+      return { sawTodayRule, spans };
     };
 
-    let sawTodayRule = false;
-    let opensAt = null;
-    // Today's hours. A later rule naming today replaces an earlier one
-    // ("Mo-Su 09:00-17:00; Tu off" is closed on Tuesday), so read every rule
-    // before deciding.
-    let spans = [];
-    for (const chunk of s.split(';')) {
-      const c = chunk.trim().replace(/^ph\s*,\s*/, '');
-      if (!c) continue;
-      const dayPart = (c.match(/^((?:su|mo|tu|we|th|fr|sa)(?:-(?:su|mo|tu|we|th|fr|sa))?(?:,(?:su|mo|tu|we|th|fr|sa)(?:-(?:su|mo|tu|we|th|fr|sa))?)*)/) || [])[1];
-      if (dayPart && !appliesToday(dayPart)) continue;
-      // Plain "days then hours/off" only: "Su[1] off" (first Sunday) replaces nothing.
-      const plain = !!dayPart && /^(?:,\s*ph)?:?\s+(?:\d|off\b|closed\b)/.test(c.slice(dayPart.length));
-      if (/off|closed/.test(c) && dayPart) { sawTodayRule = true; if (plain) spans = []; continue; }
-      const times = [...c.matchAll(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/g)];
-      if (!times.length) continue;
-      sawTodayRule = true;
-      spans = plain ? times : spans.concat(times);
-    }
-    for (const m of spans) {
+    const minutes = (m) => {
       const open = (+m[1]) * 60 + (+m[2]);
       let close = (+m[3]) * 60 + (+m[4]);
-      const overnight = close <= open;
-      if (overnight) close += 1440;
-      const cur = (overnight && nowMin < open) ? nowMin + 1440 : nowMin;
-      if (cur >= open && cur <= close) {
-        return { state: 'open', minsToClose: close - cur };
+      if (close <= open) close += 1440; // runs past midnight
+      return { open, close };
+    };
+
+    // Still open from last night? That belongs to yesterday's hours, not today's.
+    for (const m of rulesFor((now.getDay() + 6) % 7).spans) {
+      const { close } = minutes(m);
+      if (close > 1440 && nowMin + 1440 <= close) {
+        return { state: 'open', minsToClose: close - 1440 - nowMin };
+      }
+    }
+
+    const { sawTodayRule, spans } = rulesFor(now.getDay());
+    let opensAt = null;
+    for (const m of spans) {
+      const { open, close } = minutes(m);
+      if (nowMin >= open && nowMin <= close) {
+        return { state: 'open', minsToClose: close - nowMin };
       }
       if (nowMin < open && (opensAt == null || open < opensAt)) opensAt = open;
     }

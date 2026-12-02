@@ -90,3 +90,17 @@ test('split shifts, holiday-only and first-Sunday rules keep working', () => {
   assert.equal(P.parseHours('Mo-Su 09:00-17:00; Dec 25 off', at(1, 10)).state, 'open');
   assert.equal(P.parseHours('Mo-Su 09:00-17:00; Su[1] off', at(29, 10)).state, 'open');
 });
+test('after midnight, last night\'s hours decide', () => {
+  const P = load();
+  const late = 'Su-Th 11:00-22:00; Fr-Sa 11:00-02:00';
+  // 1 a.m. Sunday: still open from Saturday.
+  assert.equal(P.parseHours(late, at(29, 1)).state, 'open');
+  assert.equal(P.parseHours(late, at(29, 1)).minsToClose, 60);
+  assert.equal(P.parseHours(late, at(29, 3)).state, 'closed');
+  // Open Friday and Saturday nights only: 1 a.m. Friday is not open yet.
+  assert.equal(P.parseHours('Fr-Sa 18:00-02:00', at(4, 1)).state, 'closed');
+  assert.equal(P.parseHours('Fr-Sa 18:00-02:00', at(29, 1)).state, 'open');
+  assert.equal(P.parseHours('Fr-Sa 18:00-02:00; Su off', at(29, 1)).state, 'open');
+  assert.equal(P.parseHours('Mo-Su 18:00-02:00', at(1, 1)).state, 'open');
+  assert.equal(P.parseHours('Mo-Su 18:00-02:00', at(1, 19)).minsToClose, 420);
+});
