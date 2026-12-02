@@ -50,6 +50,12 @@ const MapModule = {
 
     // Let riders inspect the map without snapping it back. GPS-center resumes follow.
     this.map.on('dragstart', () => { this.followUser = false; });
+    // Battery Saver stays on after a reload: re-apply the slower map look
+    try {
+      if (typeof AlertsModule !== 'undefined' && AlertsModule.settings && AlertsModule.settings().batterySaver) {
+        this.map.getContainer().classList.add('map-battery-saver');
+      }
+    } catch (e) { /* settings unreadable: leave the map as is */ }
     // Start GPS
     this.startGPS();
   },

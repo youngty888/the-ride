@@ -637,6 +637,8 @@ const AlertsModule = {
       const st = this.settings(); st.batterySaver = e.target.checked; Storage.saveRideSettings(st);
       this.renderBatteryBadge();
       if (MapModule.map) MapModule.map.getContainer().classList.toggle('map-battery-saver', e.target.checked);
+      // Restart the GPS watch so the cheaper (or normal) tier applies right away
+      if (MapModule.map && MapModule.watchId != null && MapModule.restartWatch) MapModule.restartWatch();
     });
     document.getElementById('setWakeLock').addEventListener('change', e => {
       const st = this.settings(); st.wakeLock = e.target.checked; Storage.saveRideSettings(st);
