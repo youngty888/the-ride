@@ -9,5 +9,5 @@ test('map start re-applies Battery Saver look when the setting is on', () => {
 });
 
 test('switching Battery Saver restarts the GPS watch right away', () => {
-  assert.match(read('alerts.js'), /setBatterySaver[\s\S]{0,400}MapModule\.restartWatch\(\)/);
+  assert.match(read('alerts.js'), /getElementById\('setBatterySaver'\)\.addEventListener[\s\S]{0,500}MapModule\.restartWatch\(\)/);
 });
