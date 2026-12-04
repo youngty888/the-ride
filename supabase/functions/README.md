@@ -67,6 +67,56 @@ are kept in `ride_dads_orders_held` for staff. Gifts made on manup-movement.org
 `select public.ride_dads_add('rider@email', 'donation', 20, null, 'PayPal 11/27');`
 Undo: set `DADS_POINTS=off` and restart; the rollback file removes the tables.
 
+### One account for siccycles.com and RIDE (same function)
+
+A customer's siccycles.com store account and their RIDE account are one account,
+joined by email, and every rewards point lives in RIDE. Everything here stays off
+until you turn it on.
+
+1. Run `sql/shop/2026-11-27-shop-016-dads-points.sql` (if you haven't), then
+   `sql/shop/2026-12-04-shop-019-store-accounts.sql`, in the server's SQL editor.
+2. Add to `/root/supabase/docker/.env` (and each under `functions:` >
+   `environment:` in `docker-compose.yml`, like `DADS_POINTS`):
+   ```
+   STORE_ACCOUNTS=on
+   STORE_POINTS=on
+   STORE_WELCOME_EMAIL=off
+   ```
+   - `STORE_ACCOUNTS=on`: when someone makes a store account (or pays while
+     signed in), the function makes their RIDE login with the same email if they
+     have none, and links the two. `link` only links logins that already exist.
+     Public sign-up on the RIDE app stays closed.
+   - `STORE_POINTS=on`: 1 point per $1 on every store line (not shipping or tax,
+     not bike plan payments), as the siccycles.com rewards page says. Gifts and
+     ManUp merch keep counting as before.
+   - `STORE_WELCOME_EMAIL=on`: also emails a new account a link to set its RIDE
+     password (the server's "Forgot password" email). Off: customers use
+     "Forgot password?" on the RIDE sign-in page with their store email.
+   - Optional: `STORE_ACCOUNT_TAGS` (customer tags that also count as members),
+     `RIDE_SITE_URL` (default `https://ride.siccycles.com`).
+3. In Shopify admin > Settings > Notifications > Webhooks, add two more webhooks
+   to the same URL, JSON: **Customer creation** and **Customer update**. They use
+   the same signing secret as the order one.
+4. Restart the functions container: `docker compose up -d functions`.
+
+A guest checkout gets no RIDE login. Its points wait in `ride_dads_orders_held`
+and move onto the account by themselves once that email makes a store account,
+or when the rider opens their RIDE profile.
+Moving off another rewards app (LoyaltyLion): carry each member's balance over
+once, in the SQL editor, one line per member:
+```
+select public.ride_carry_points('member@example.com', 225, 'Carried over from LoyaltyLion');
+```
+A member who already has a RIDE login gets the points at once; anyone else gets
+them when their RIDE account is made or linked. Running a line twice changes
+nothing. Staff can also call it from the app. Existing store members get their
+RIDE login the next time Shopify sends a Customer update for them (any edit,
+such as adding a tag, does it). Then switch LoyaltyLion off so points aren't
+counted in two places.
+Undo: set `STORE_ACCOUNTS=off`, `STORE_POINTS=off`, restart, delete the two
+customer webhooks. The shop-019 rollback removes the links and store points; carried-over
+points already on accounts stay.
+
 ## tow-alert
 
 Texts (and optionally emails) everyone on duty on the Moto Tow board when a

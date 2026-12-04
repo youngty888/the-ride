@@ -1617,6 +1617,7 @@ const App = {
         <div class="dads-points"><b data-k="points">&ndash;</b><span>points</span></div>
         <div class="dads-progress" data-k="progressBox" hidden><div class="dads-bar"><i data-k="bar"></i></div><small data-k="next"></small></div>` : ''}
       <p class="dads-sub">Every $1 you give, and every $1 you spend on ManUp merch, is 1 point. Gifts check out at the SIC Cycles store and go to ManUp Movement.</p>
+      ${withPoints ? '<p class="dads-store" data-k="store" hidden></p>' : ''}
       <div class="dads-amounts" role="group" aria-label="Gift amount">
         ${amounts.map(a => `<button type="button" class="chip${a === 30 ? ' active' : ''}" data-dads-amount="${a}">$${a}</button>`).join('')}
         <label class="dads-other">Other $<input type="number" inputmode="numeric" min="1" max="${D.MAX_GIFT}" step="1" placeholder="20" data-k="other" aria-label="Other amount in dollars"></label>
@@ -1737,6 +1738,15 @@ const App = {
     if (data === 'off') { k('status').textContent = 'Points show here once SIC Cycles turns them on.'; return; }
     if (!data) { k('status').textContent = "Couldn't load your points right now. Your gifts still count."; return; }
     show(data);
+    // One account for siccycles.com and RIDE: say so, and show store-spend points.
+    const store = Number(data.store || 0);
+    const storeLine = k('store');
+    if (storeLine && (store > 0 || data.store_linked)) {
+      storeLine.hidden = false;
+      storeLine.textContent = store > 0
+        ? `Includes ${Math.floor(store).toLocaleString()} points from your siccycles.com orders. Your store account and RIDE are one account.`
+        : 'Your siccycles.com store account and RIDE are one account. Store orders earn points here too.';
+    }
     k('status').textContent = 'New points show once the store marks your order paid.';
   },
 
