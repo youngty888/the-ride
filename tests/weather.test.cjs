@@ -24,6 +24,7 @@ async function run({alertsDown = false, forecastDown = false} = {}) {
       sampleEvery: () => [{lat: 32, lon: -110, mile: 0}],
       pointAtMile: () => ({idx: 0}),
       bearing: () => null,
+      solar: () => ({azimuthAt: () => ({elevation: 40})}),   // daylight, whenever the test runs
       fmtClock: () => '9:00 AM',
       async fetchJson(url) {
         if (url.includes('/alerts/')) { if (alertsDown) throw new Error('offline'); return {features: []}; }
