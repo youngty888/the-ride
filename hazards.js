@@ -298,7 +298,8 @@ const HazardModule = {
       <p class="plan-section-note">Check for ice or closures before you climb: Pima County Sheriff road condition hotline.</p>
       <a class="btn-secondary btn-large shop-call" href="tel:+15203513351">Call (520) 351-3351</a>
       <a class="btn-secondary btn-large shop-call" href="https://www.pima.gov/road-closure-updates" target="_blank" rel="noopener">County road closure updates</a>
-      <a class="btn-secondary btn-large shop-call" href="https://www.fs.usda.gov/r03/coronado/alerts" target="_blank" rel="noopener">Coronado Forest alerts</a>`;
+      <a class="btn-secondary btn-large shop-call" href="https://www.fs.usda.gov/r03/coronado/alerts" target="_blank" rel="noopener">Coronado Forest alerts</a>
+      <p class="plan-section-note">Winter: chains or 4-wheel drive may be required because of snow. The Marshall Gulch picnic area, just past Summerhaven, has a seasonal gate closure December 15 to February 28 every year. <a href="https://www.fs.usda.gov/r03/coronado/recreation/marshall-gulch-picnic-area" target="_blank" rel="noopener">Forest Service page</a></p>`;
   },
 
   routeSectionHtml(failed) {
