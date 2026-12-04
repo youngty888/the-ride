@@ -1,9 +1,11 @@
 -- Undo shop-019 (one account for siccycles.com and RIDE).
 -- Deletes the store links and every store-spend point (kind 'store'). Points for
--- gifts and ManUp merch stay. Orders already moved onto accounts stay there.
+-- gifts and ManUp merch stay. Carried-over points already moved onto accounts stay. Orders already moved onto accounts stay there.
 -- AFTER this, run 2026-11-27-shop-016-dads-points.sql again: it puts back its own
 -- versions of ride_my_dads, ride_dads_standing and ride_record_dads_order.
+drop function if exists public.ride_carry_points(text, int, text);
 drop function if exists public.ride_link_store_customer(jsonb);
+drop table if exists public.ride_points_carried;
 drop function if exists public.ride_dads_claim(uuid);
 drop table if exists public.ride_store_customers;
 delete from public.ride_dads_points where kind = 'store';

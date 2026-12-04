@@ -10,6 +10,8 @@
 --   * Points from an order that came in before the customer had a RIDE account are
 --     kept (ride_dads_orders_held) and move onto the account as soon as it exists:
 --     when the store links it, and whenever the rider opens their profile.
+--   * Points carried over from another rewards app (LoyaltyLion) are added once per
+--     email by staff (ride_carry_points) and move onto the RIDE account the same way.
 --   * Riders see only their own link. Only the server links accounts.
 -- Needs shop-001 and shop-016. Additive and safe to re-run.
 
@@ -35,6 +37,22 @@ drop policy if exists "Staff see all store links" on public.ride_store_customers
 create policy "Staff see all store links" on public.ride_store_customers for select using (public.shop_has_staff_access());
 revoke all on public.ride_store_customers from anon, authenticated;
 grant select on public.ride_store_customers to authenticated;
+
+-- 2b. Points carried over from another rewards app, once per email ------------------
+create table if not exists public.ride_points_carried (
+  email text primary key check (email = lower(email) and length(email) between 3 and 200),
+  points integer not null check (points between 1 and 100000),
+  note text not null check (length(note) between 1 and 300),
+  added_at timestamptz not null default now(),
+  added_by uuid,
+  user_id uuid,
+  moved_at timestamptz
+);
+alter table public.ride_points_carried enable row level security;
+drop policy if exists "Staff see carried points" on public.ride_points_carried;
+create policy "Staff see carried points" on public.ride_points_carried for select using (public.shop_has_staff_access());
+revoke all on public.ride_points_carried from anon, authenticated;
+grant select on public.ride_points_carried to authenticated;
 
 -- 3. Move held "no RIDE account yet" orders onto a rider (internal) -----------------
 -- Only orders held for that one reason move; test and foreign-currency orders stay
@@ -83,6 +101,16 @@ begin
     insert into shop_audit_log (table_name, row_id, action, actor, detail)
     values ('ride_dads_points', h.order_id, 'claim', v_auto, jsonb_build_object('user_id', p_user, 'points', v_one));
     v_pts := v_pts + v_one;
+  end loop;
+  for h in
+    select * from ride_points_carried c where c.email = v_email and c.user_id is null for update skip locked
+  loop
+    insert into ride_dads_points (user_id, kind, amount, points, source, note, created_by)
+    values (p_user, 'adjust', 0, h.points, 'staff', h.note, coalesce(h.added_by, v_auto));
+    update ride_points_carried set user_id = p_user, moved_at = now() where email = h.email;
+    insert into shop_audit_log (table_name, row_id, action, actor, detail)
+    values ('ride_dads_points', p_user::text, 'claim', v_auto, jsonb_build_object('carried', h.points, 'note', h.note));
+    v_pts := v_pts + h.points;
   end loop;
   return v_pts;
 end $$;
@@ -246,5 +274,44 @@ revoke all on function public.ride_record_dads_order(jsonb) from public, anon, a
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     execute 'grant execute on function public.ride_record_dads_order(jsonb) to service_role';
+  end if;
+end $$;
+
+-- 8. Staff: carry a member's points over from another rewards app (once per email).
+--    Lands now if the RIDE account exists, or when it is made.
+create or replace function public.ride_carry_points(p_email text, p_points int, p_note text)
+returns jsonb
+language plpgsql security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_email text := lower(btrim(coalesce(p_email, '')));
+  v_user uuid; v_moved int := 0; v_claims text;
+begin
+  -- Staff in the app, the server, or someone in the server's SQL editor (no app login at all).
+  v_claims := nullif(current_setting('request.jwt.claims', true), '');
+  if not (shop_has_staff_access() or v_claims is null or (v_claims::jsonb ->> 'role') = 'service_role') then
+    raise exception 'not authorized';
+  end if;
+  if v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'invalid email'; end if;
+  if p_points is null or p_points < 1 or p_points > 100000 then raise exception 'invalid points'; end if;
+  if nullif(btrim(coalesce(p_note, '')), '') is null then raise exception 'Say where these points came from'; end if;
+  if exists (select 1 from ride_points_carried where email = v_email) then
+    return jsonb_build_object('email', v_email, 'status', 'already carried');
+  end if;
+  insert into ride_points_carried (email, points, note, added_by) values (v_email, p_points, left(btrim(p_note), 300), v_uid);
+  insert into shop_audit_log (table_name, row_id, action, actor, detail)
+  values ('ride_points_carried', v_email, 'insert', coalesce(v_uid, '00000000-0000-0000-0000-000000000000'::uuid),
+          jsonb_build_object('points', p_points, 'note', p_note));
+  select id into v_user from auth.users where lower(email) = v_email and email_confirmed_at is not null;
+  if v_user is not null then v_moved := ride_dads_claim(v_user); end if;
+  return jsonb_build_object('email', v_email, 'status', case when v_user is null then 'waiting for account' else 'added' end);
+end $$;
+revoke all on function public.ride_carry_points(text, int, text) from public, anon;
+grant execute on function public.ride_carry_points(text, int, text) to authenticated;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    execute 'grant execute on function public.ride_carry_points(text, int, text) to service_role';
   end if;
 end $$;

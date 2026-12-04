@@ -102,8 +102,20 @@ until you turn it on.
 A guest checkout gets no RIDE login. Its points wait in `ride_dads_orders_held`
 and move onto the account by themselves once that email makes a store account,
 or when the rider opens their RIDE profile.
+Moving off another rewards app (LoyaltyLion): carry each member's balance over
+once, in the SQL editor, one line per member:
+```
+select public.ride_carry_points('member@example.com', 225, 'Carried over from LoyaltyLion');
+```
+A member who already has a RIDE login gets the points at once; anyone else gets
+them when their RIDE account is made or linked. Running a line twice changes
+nothing. Staff can also call it from the app. Existing store members get their
+RIDE login the next time Shopify sends a Customer update for them (any edit,
+such as adding a tag, does it). Then switch LoyaltyLion off so points aren't
+counted in two places.
 Undo: set `STORE_ACCOUNTS=off`, `STORE_POINTS=off`, restart, delete the two
-customer webhooks. The shop-019 rollback removes the links and store points.
+customer webhooks. The shop-019 rollback removes the links and store points; carried-over
+points already on accounts stay.
 
 ## tow-alert
 

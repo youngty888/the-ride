@@ -232,6 +232,32 @@ test('only the server links accounts; riders see only their own link', { skip },
   assert.equal((await as('newbie', 'select * from public.ride_store_customers')).length, 1);
 });
 
+test('balances carried over from LoyaltyLion land once, now or when the account appears', { skip }, async () => {
+  const editor = async (q, params) => { // the Supabase SQL editor: no app login
+    await db.exec('reset role');
+    await db.query(`select set_config('request.jwt.claims', '', false)`);
+    return (await db.query(q, params)).rows[0].r;
+  };
+  const before = (await rpc('rider', 'ride_my_dads')).points;
+  const carry = `select public.ride_carry_points($1, $2, $3) as r`;
+  assert.equal((await editor(carry, ['Late@Test.Local', 225, 'Carried over from LoyaltyLion'])).status, 'added');
+  assert.equal((await rpc('rider', 'ride_my_dads')).points, before + 225);
+  assert.equal((await editor(carry, ['late@test.local', 225, 'again'])).status, 'already carried');
+  assert.equal((await rpc('rider', 'ride_my_dads')).points, before + 225);
+  // staff in the app can carry too; it waits until the account exists
+  const waiting = await rpc('tyler', 'ride_carry_points', { p_email: 'member2@test.local', p_points: 100, p_note: 'Carried over from LoyaltyLion' });
+  assert.equal(waiting.status, 'waiting for account');
+  await db.query('insert into auth.users (id, email) values ($1, $2)', ['00000000-0000-4000-9000-000000000010', 'member2@test.local']);
+  assert.equal((await link({ customer_id: '8802', email: 'member2@test.local' })).claimed_points, 100);
+  // riders cannot carry or read the list; bad input is refused
+  await assert.rejects(rpc('rider', 'ride_carry_points', { p_email: 'late@test.local', p_points: 999, p_note: 'self' }), /not authorized/);
+  await assert.rejects(rpc('anon', 'ride_carry_points', { p_email: 'a@test.local', p_points: 1, p_note: 'x' }), /permission denied/);
+  await assert.rejects(editor(carry, ['b@test.local', 0, 'x']), /invalid points/);
+  await assert.rejects(editor(carry, ['b@test.local', 5, ' ']), /Say where these points came from/);
+  assert.equal((await as('rider', 'select * from public.ride_points_carried')).length, 0);
+  assert.equal((await as('tyler', 'select * from public.ride_points_carried')).length, 2);
+});
+
 test('rollback removes store links and store points, then shop-016 puts its versions back', { skip }, async () => {
   await db.exec(sql('2026-12-04-shop-019-store-accounts-rollback.sql'));
   await db.exec(sql('2026-11-27-shop-016-dads-points.sql'));
