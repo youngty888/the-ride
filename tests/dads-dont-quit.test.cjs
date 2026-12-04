@@ -123,7 +123,7 @@ function req(body, headers = {}) {
 test('the webhook counts gift lines and ManUp merch lines, nothing else', async () => {
   const { orderToDads } = await lib();
   assert.deepEqual(orderToDads(order(), DADS), { order_id: '6660001', order_name: '#2001', email: 'buyer@test.local',
-    ride_member: MEMBER, donation: '35.00', merch: '37.00', currency: 'USD', test: false });
+    customer_id: null, ride_member: MEMBER, donation: '35.00', merch: '37.00', store: '0.00', currency: 'USD', test: false });
   assert.equal(orderToDads(order({ line_items: [{ variant_id: 44, vendor: 'Daytona', price: '199', quantity: 1 }] }), DADS), null);
   const viaProps = order({ note_attributes: [], line_items: [{ variant_id: Number(V10), price: '10', quantity: 1, properties: [{ name: 'RIDE member', value: MEMBER }] }] });
   assert.equal(orderToDads(viaProps, DADS).ride_member, MEMBER);

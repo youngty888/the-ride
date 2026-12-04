@@ -2642,6 +2642,7 @@ summary:focus-visible,
 .dads-points b { font-size: 2rem; line-height: 1; }
 .dads-points span, .dads-sub, .dads-note, .dads-status, .dads-progress small { color: var(--color-text-muted); font-size: var(--text-sm); }
 .dads-sub { margin: 0; }
+.dads-store { margin: 0; font-size: var(--text-sm); color: var(--color-text); }
 .dads-bar { height: 8px; border-radius: var(--radius-full); background: var(--color-surface-3); overflow: hidden; }
 .dads-bar i { display: block; height: 100%; width: 0; background: var(--color-primary); transition: width 300ms ease; }
 .dads-amounts { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
