@@ -198,6 +198,16 @@ const App = {
     return result;
   },
 
+  // A ride cut off by a closed or reloaded page: save it and count its miles.
+  async recoverRide() {
+    const ride = await MapModule.recoverRide();
+    if (!ride) return null;
+    const profile = Storage.getProfile();
+    profile.totalMiles = (profile.totalMiles || 0) + ride.distance;
+    Storage.saveProfile(profile);
+    return ride;
+  },
+
   onBikeConnectionChanged(connected, info) {
     if (connected) {
       if (!MapModule.isTracking) this.startRide(info.source || 'bluetooth', info.bikeId);
@@ -2284,6 +2294,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (!await RideAuth.ready) return;
   try { await RiderCloud.init(); }
   catch (error) { RiderCloud.status(error.message); }
+  // After the account copy has loaded, before ride history syncs.
+  let recovered = null;
+  try { recovered = await App.recoverRide(); }
+  catch (error) { console.warn('Could not recover an unfinished ride.', error); }
   if (typeof RidesCloud !== 'undefined') {
     try { await RidesCloud.init(); }
     catch (error) { RidesCloud.status(error.message); }
@@ -2298,4 +2312,5 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   App.init();
   document.documentElement.classList.remove('auth-pending');
+  if (recovered) App.toast(`Saved your unfinished ride: ${recovered.distance} miles.`);
 });
