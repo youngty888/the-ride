@@ -107,7 +107,8 @@ input[readonly] { color: var(--muted); }
   .sh-f-desc { grid-column: 1 / 3; }
   .sh-l-x { grid-column: 3; grid-row: 1; align-self: end; }
   .sh-l-total { grid-column: 1 / -1; font-size: 1.05rem; }
-  .sh-f-cost { grid-column: 1 / 3; }
+  .sh-f-hours { grid-column: 1 / -1; }
+  .sh-f-cost { grid-column: 1 / -1; }
   .sh-f-cost span { color: var(--amber); }
 }
 .sh-totals { display: grid; grid-template-columns: 1fr auto; gap: .3rem 1rem; margin: .75rem 0 0; padding-top: .75rem; border-top: 1px solid var(--border); }
@@ -150,6 +151,7 @@ input[readonly] { color: var(--muted); }
 .sh-doc-auth { margin: 1.25rem 0 0; font-size: .9rem; }
 .sh-doc-sign { display: grid; grid-template-columns: 2fr 1fr; gap: 2rem; margin-top: 3rem; }
 .sh-doc-sign div { border-top: 1px solid #111; padding-top: .2rem; font-size: .8rem; color: #444; }
+@media screen and (max-width: 480px) { .sh-doc-table td, .sh-doc-table th { padding: .35rem .15rem; font-size: 12px; } .sh-doc-table th { font-size: .62rem; letter-spacing: 0; } .sh-doc-table th:first-child { width: 40%; } }
 @media (max-width: 480px) { .sh-doc { padding: 1rem; font-size: 13px; } .sh-doc-parties { grid-template-columns: 1fr; } .sh-doc-totals { min-width: 100%; } }
 
 @media print {
