@@ -23,6 +23,12 @@ test('a route up Mt Lemmon links the county road and forest alert pages', () => 
   assert.match(html, /href="https:\/\/www\.fs\.usda\.gov\/r03\/coronado\/alerts" target="_blank" rel="noopener"/);
 });
 
+test('a route up Mt Lemmon shows the winter gate closure and chains note', () => {
+  const html = load({coords: [midtown, windyPoint]}).routeSectionHtml(false);
+  assert.match(html, /chains or 4-wheel drive may be required/);
+  assert.match(html, /December 15 to February 28/);
+});
+
 test('routes elsewhere, and no route, do not show the hotline', () => {
   const sabino = [32.31, -110.822], tanqueVerde = [32.27, -110.76], oroValley = [32.42, -110.93];
   for (const route of [{coords: [midtown, sabino, tanqueVerde, oroValley]}, null]) {
