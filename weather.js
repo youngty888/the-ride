@@ -128,6 +128,13 @@ const WeatherModule = {
   /* ---------- rider-specific "potential" advisories ---------- */
   potentialAdvisories(p, ctx) {
     const out = [];
+    // Dark does not depend on the forecast: the sun is more than 4 degrees below
+    // the horizon (about 20 minutes after sunset, or before sunrise).
+    if (ctx.arrival && ctx.lat != null &&
+        Geo.solar(ctx.lat, ctx.lon, ctx.arrival).azimuthAt(ctx.arrival).elevation < -4) {
+      out.push({ level: 'warn', title: 'Riding in the dark',
+        text: `It will be dark around ${Geo.fmtClock(ctx.arrival)}. Wear a clear visor, check your lights, and watch for animals and debris.` });
+    }
     if (!p) return out;
     const wind = this.peakWind(p.windSpeed);
     const temp = p.temperature;
