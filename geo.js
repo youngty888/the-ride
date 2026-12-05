@@ -180,8 +180,10 @@ const Geo = {
 
   fmtDuration(sec) {
     if (sec == null || isNaN(sec)) return '—';
-    const h = Math.floor(sec / 3600);
-    const m = Math.round((sec % 3600) / 60);
+    // Round to whole minutes first, so 1h 59m 40s reads "2h 00m", not "1h 60m".
+    const total = Math.round(sec / 60);
+    const h = Math.floor(total / 60);
+    const m = total % 60;
     return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
   },
 
