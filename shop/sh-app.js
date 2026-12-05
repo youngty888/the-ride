@@ -99,7 +99,7 @@
       $('shCustomerPick').addEventListener('change', () => this.pickCustomer($('shCustomerPick').value));
       $('shBikePick').addEventListener('change', () => this.pickBike($('shBikePick').value));
       $('shAddJob').addEventListener('click', () => { this.addJob(); this.form.dirty = true; });
-      const hl = $('shHoursList'); for (let h = 0.5; h <= 16; h += 0.5) hl.append(el('option', { value: String(h) }));
+      const hl = $('shHoursList'); for (let h = 0.25; h <= 16; h += h < 4 ? 0.25 : 0.5) hl.append(el('option', { value: String(h) }));
       $('shPhotoFiles').addEventListener('change', () => this.renderPhotos());
       $('shPrintBtn').addEventListener('click', () => root.print());
       $('shPrintBack').addEventListener('click', () => this.show('shList'));
@@ -878,8 +878,8 @@
       const field = (cls, label, props) => el('label', { class: `sh-lf sh-f-${cls}` }, el('span', { text: label }), el('input', { class: `sh-l-${cls}`, 'aria-label': label, autocomplete: 'off', enterkeyhint: 'next', ...props }));
       const row = el('div', { class: 'sh-line sh-lines-job', dataset: { rate: it.rate || '' } },
         field('desc', 'Job', { placeholder: 'e.g. Brake pads', list: 'shJobNames', value: it.name || '' }),
-        field('parts', 'Parts', { inputmode: 'decimal', placeholder: '0.00', value: it.parts || '' }),
-        field('cost', 'Our cost (internal)', { inputmode: 'decimal', placeholder: '0.00', value: it.cost || '' }),
+        field('parts', 'Parts price', { inputmode: 'decimal', placeholder: '0.00', value: it.parts || '' }),
+        field('cost', 'What we paid for parts (internal, optional)', { inputmode: 'decimal', placeholder: '0.00', value: it.cost || '' }),
         field('hours', 'Hours', { inputmode: 'decimal', placeholder: '0', list: 'shHoursList', value: it.hours || '' }),
         el('output', { class: 'sh-l-labor', 'aria-label': 'Labor amount', text: '$0.00' }),
         el('output', { class: 'sh-l-total', 'aria-label': 'Job amount', text: '$0.00' }),
