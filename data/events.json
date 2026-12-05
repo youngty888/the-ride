@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-01",
+  "updated": "2026-12-04",
   "note": "Only confirmed events go here. Each needs a source link. Past events hide themselves.",
   "events": [
     {
@@ -25,6 +25,14 @@
       "start": "2026-12-01",
       "end": "2026-12-05",
       "source": "https://www.bikernation.biz/pages/motorcycle-event/cvma-az-32-2-1st-annual-ho-ho-ho-520-toy-run"
+    },
+    {
+      "id": "hd-tucson-model-release-2027",
+      "title": "Harley-Davidson of Tucson 2027 Model Open House - Sat Dec 5",
+      "detail": "New 2027 models and free test rides at 7355 I-10 Frontage Rd, Tucson. Call 520-829-1166 for times.",
+      "start": "2026-12-04",
+      "end": "2026-12-05",
+      "source": "https://www.tucsonharley.com/event/53412/2027"
     },
     {
       "id": "windy-point-ride-2026-12",
@@ -57,6 +65,14 @@
       "start": "2026-12-08",
       "end": "2026-12-12",
       "source": "https://superstitionhd.com/events"
+    },
+    {
+      "id": "hd-tucson-sip-and-shop-2026-12",
+      "title": "Harley-Davidson of Tucson Sip & Shop - Sat Dec 12, 8:30am-2pm",
+      "detail": "Pancake breakfast 8:30-10:30, taco bar 11-2, holiday shopping. 7355 I-10 Frontage Rd, Tucson.",
+      "start": "2026-12-08",
+      "end": "2026-12-12",
+      "source": "https://events.yodel.today/southtucson-az/event/Tucson-H-O-G--Chapter/Harley-Davidson-of-Tucson--Sip---Shop--Event-/6b0ec5a563ce7dac81e899c9"
     },
     {
       "id": "red-sleigh-toy-run-2026",
