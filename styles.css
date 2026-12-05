@@ -2487,6 +2487,7 @@ a.poi-btn:visited, a.poi-btn:hover { color: var(--color-text); text-decoration: 
 #cloudStatus button { margin: 6px 8px 0 0; padding: 10px; background: #ff6b00; color: #111; border: 0; border-radius: 5px; font-weight: 700; cursor: pointer; }
 #cloudStatus .cloud-dismiss { background: transparent; color: #ffad7a; border: 1px solid #5b4030; }
 .sample-badge { margin-left: auto; align-self: flex-start; padding: 3px 7px; border: 1px solid #6c4a31; border-radius: 999px; color: #ffad7a; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+.leaderboard-note { margin: 0 0 var(--space-3); font-size: var(--text-xs); color: var(--color-text-muted); }
 .event-date-year { margin-top: 3px; color: var(--color-text-muted); font-size: 10px; font-weight: 700; }
 #syncStatus { position: fixed; bottom: 118px; left: 8px; right: 8px; z-index: 1100; padding: 6px 12px; border: 1px solid #555; border-radius: 8px; background: #171719; color: #fff; font: 12px/1.4 Inter, sans-serif; }
 #syncStatus[hidden] { display: none; }
