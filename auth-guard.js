@@ -38,6 +38,12 @@ const RideAuth = {
     return session;
   }
 };
-RideAuth.ready = RideAuth.verify().catch(() => {
-  location.replace('auth.html'); return null;
-});
+// A password reset or invite link can land on the app instead of the sign-in page
+// (an older email, or a server that ignores redirect_to). Pass it on with its token;
+// otherwise the rider is bounced to a plain sign-in and cannot set a password.
+const passwordLink = /^#(?=.*access_token=)(?=(.*&)?type=(recovery|invite)(&|$))/.test(location.hash || '');
+RideAuth.ready = passwordLink
+  ? Promise.resolve(location.replace(`auth.html?mode=invite${location.hash}`) || null)
+  : RideAuth.verify().catch(() => {
+    location.replace('auth.html'); return null;
+  });

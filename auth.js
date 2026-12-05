@@ -85,12 +85,11 @@
         }
 
       } else if (view === 'recovery') {
-        await request('/auth/v1/recover', {
+        // The sign-in server reads redirect_to from the address, not the JSON body.
+        const back = encodeURIComponent(`${location.origin}/auth.html?mode=invite`);
+        await request(`/auth/v1/recover?redirect_to=${back}`, {
           method: 'POST',
-          body: JSON.stringify({
-            email: values.get('email'),
-            redirect_to: `${location.origin}/auth.html?mode=invite`
-          })
+          body: JSON.stringify({ email: values.get('email') })
         });
         message('If that account exists, a private reset link has been sent.');
 

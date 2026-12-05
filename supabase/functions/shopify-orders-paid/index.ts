@@ -83,10 +83,12 @@ async function createRider(rec: Record<string, unknown>) {
 }
 async function welcome(rec: Record<string, unknown>) {
   const site = (env('RIDE_SITE_URL') || 'https://ride.siccycles.com').replace(/\/+$/, '');
-  const res = await fetch(`${env('SUPABASE_URL')}/auth/v1/recover`, {
+  // redirect_to goes in the address; the sign-in server ignores it in the JSON body.
+  const back = encodeURIComponent(`${site}/auth.html?mode=invite`);
+  const res = await fetch(`${env('SUPABASE_URL')}/auth/v1/recover?redirect_to=${back}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', apikey: env('SUPABASE_SERVICE_ROLE_KEY') },
-    body: JSON.stringify({ email: rec.email, redirect_to: `${site}/auth.html?mode=invite` }),
+    body: JSON.stringify({ email: rec.email }),
   });
   if (!res.ok) { console.error('welcome email failed', res.status); throw new Error(`auth ${res.status}`); }
 }
