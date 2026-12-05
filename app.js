@@ -1515,6 +1515,7 @@ const App = {
 
       <div class="leaderboard-section">
         <h3>Leaderboard</h3>
+        <p class="leaderboard-note">Preview only: riders marked Sample are made up. Only your miles are real.</p>
         <div class="leaderboard-tabs">
           <button class="chip active" id="lbLocal">Local</button>
           <button class="chip" id="lbRegional">Regional</button>
@@ -1879,7 +1880,7 @@ const App = {
             <div class="leaderboard-rank ${rankClass}">${rank}</div>
             <div class="leaderboard-name">
               ${this.escapeHtml(rider.name)}
-              ${rider.isYou ? '<span style="font-size:var(--text-xs);color:var(--color-primary);margin-left:4px;">(You)</span>' : ''}
+              ${rider.isYou ? '<span style="font-size:var(--text-xs);color:var(--color-primary);margin-left:4px;">(You)</span>' : '<span class="sample-badge" style="margin-left:4px;">Sample</span>'}
               <span class="member-level-badge ${rider.level}" style="margin-left:4px;font-size:9px;">${rider.level}</span>
             </div>
             <div class="leaderboard-miles">${rider.miles.toLocaleString()} mi</div>
