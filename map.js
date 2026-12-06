@@ -441,6 +441,9 @@ const MapModule = {
     this.bikeStartMileage = Number(bike?.mileage) || 0;
     this.mileagePersistedAt = 0;
     this.trackingSource = source;
+    this.rideId = null;
+    this.rideCheckpointAt = 0;
+    this.holdRideLock();
     // Show zeros until the first GPS fix, not the previous ride's numbers.
     const zero = { statSpeed: '0', statDistance: '0.0', statTime: '00:00' };
     for (const id in zero) {
@@ -502,6 +505,7 @@ const MapModule = {
       this.rideDistance += step.km; // km
       this.lastPosition = { lat, lon, at: Date.now() };
       this.persistBikeMileage(false);
+      this.checkpointRide();
     }
     this.updateGuidance(lat, lon);
     this.checkArrival(lat, lon);
@@ -536,6 +540,50 @@ const MapModule = {
     bike.mileage = Math.round((this.bikeStartMileage + ridden) * 100) / 100;
     Storage.saveBike(bike);
     this.mileagePersistedAt = ridden;
+  },
+
+  /* If the phone closes or reloads RIDE mid-ride, stopRideTracking never runs. So the
+     ride in progress is noted on the device every 0.1 mi and saved the next time RIDE
+     opens. The lock shows another open tab that the ride is still running. */
+  ACTIVE_RIDE_KEY: 'rideflow_active_ride',
+
+  checkpointRide() {
+    if (typeof Storage === 'undefined' || !Storage.set) return;
+    const miles = Math.round(this.rideDistance * 0.621371 * 100) / 100;
+    if (miles - (this.rideCheckpointAt || 0) < 0.1) return;
+    this.rideId = this.rideId || Storage.genId();
+    Storage.set(this.ACTIVE_RIDE_KEY, {
+      id: this.rideId,
+      date: Storage.today(),
+      distance: miles,
+      duration: Math.floor((Date.now() - this.rideStartTime) / 60000),
+      bikeId: this.activeBikeId,
+      bikeName: this.activeBikeName,
+      startedBy: this.trackingSource,
+    });
+    this.rideCheckpointAt = miles;
+  },
+
+  holdRideLock() {
+    if (typeof navigator === 'undefined' || !navigator.locks) return;
+    navigator.locks.request('ride-active', { mode: 'shared' },
+      () => new Promise((release) => { this.releaseRideLock = release; })).catch(() => {});
+  },
+
+  // Returns the ride it saved, or null. Does nothing while another tab is still riding.
+  async recoverRide() {
+    if (typeof navigator === 'undefined' || !navigator.locks) return null;
+    return navigator.locks.request('ride-active', { ifAvailable: true }, (lock) => {
+      const ride = lock && Storage.get(this.ACTIVE_RIDE_KEY);
+      if (!ride) return null;
+      if (Storage.getRides().some((r) => r.id === ride.id)) {
+        Storage.remove(this.ACTIVE_RIDE_KEY);
+        return null;
+      }
+      if (Storage.saveRide(ride) === false) return null; // keep it and try next time
+      Storage.remove(this.ACTIVE_RIDE_KEY);
+      return ride;
+    });
   },
 
   /* Ride ends. Arriving at the planned destination (after a real ride of at least a
@@ -577,7 +625,7 @@ const MapModule = {
     let saved = true;
     if (miles > 0) {
       const ride = {
-        id: Storage.genId(),
+        id: this.rideId || Storage.genId(),
         date: Storage.today(),
         distance: miles,
         duration: duration,
@@ -587,6 +635,11 @@ const MapModule = {
       };
       saved = Storage.saveRide(ride) !== false;
     }
+
+    if (typeof Storage !== 'undefined' && Storage.remove) Storage.remove(this.ACTIVE_RIDE_KEY);
+    this.rideId = null;
+    if (this.releaseRideLock) this.releaseRideLock();
+    this.releaseRideLock = null;
 
     // Reset display
     this.rideDistance = 0;
