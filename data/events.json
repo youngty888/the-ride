@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-04",
+  "updated": "2026-12-05",
   "note": "Only confirmed events go here. Each needs a source link. Past events hide themselves.",
   "events": [
     {
@@ -69,10 +69,10 @@
     {
       "id": "hd-tucson-sip-and-shop-2026-12",
       "title": "Harley-Davidson of Tucson Sip & Shop - Sat Dec 12, 8:30am-2pm",
-      "detail": "Pancake breakfast 8:30-10:30, taco bar 11-2, holiday shopping. 7355 I-10 Frontage Rd, Tucson.",
+      "detail": "Pancake breakfast 8:30-10:30, mimosas 11-2 (21+ with ID), holiday shopping. 7355 I-10 Frontage Rd, Tucson.",
       "start": "2026-12-08",
       "end": "2026-12-12",
-      "source": "https://events.yodel.today/southtucson-az/event/Tucson-H-O-G--Chapter/Harley-Davidson-of-Tucson--Sip---Shop--Event-/6b0ec5a563ce7dac81e899c9"
+      "source": "https://www.tucsonharley.com/event/53487/sip-and-shop"
     },
     {
       "id": "red-sleigh-toy-run-2026",
