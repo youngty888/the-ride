@@ -40,6 +40,11 @@
   const numText = v => { if (v === null || v === undefined || v === '') return ''; const n = Number(v); return Number.isInteger(n) ? String(n) : String(n); };
   // Work order numbers show as IV#1001. The database still stores the plain number.
   const wo = n => (n === null || n === undefined || n === '') ? 'IV#—' : `IV#${n}`;
+  // Adds hour amounts in hundredths so 1.1 + 2.2 prints 3.3 (not 3.3000000000000003).
+  const sumHours = list => {
+    const hundredths = list.reduce((n, h) => n + (ShCalc.parseScaled(h, 2) || 0n), 0n);
+    return (Number(hundredths) / 100).toFixed(2).replace(/\.?0+$/, '');
+  };
   const bikeLabel = b => b ? [b.year, b.make, b.model].filter(Boolean).join(' ') : '';
 
   // Tiny safe DOM builder: text children become text nodes.
@@ -1067,7 +1072,7 @@
           el('tbody', {}, ...(jobs.length ? jobs.map(jobRow) : [el('tr', {}, el('td', { colspan: '5', text: 'No work listed.' }))])),
           jobs.length ? el('tfoot', {}, el('tr', { class: 'sh-doc-sum' }, el('td', { text: 'Subtotal' }),
             el('td', { class: 'num', text: money(job.parts_amount) }),
-            el('td', { class: 'num', text: jobs.some(j => j.hours) ? `${jobs.reduce((n, j) => n + (Number(j.hours) || 0), 0)} hr` : '' }),
+            el('td', { class: 'num', text: jobs.some(j => j.hours) ? `${sumHours(jobs.map(j => j.hours))} hr` : '' }),
             el('td', { class: 'num', text: money(job.labor_amount) }),
             el('td', { class: 'num', text: ShCalc.money(jobs.reduce((n, j) => n + j.totalCents, 0n)) }))) : null),
         el('table', { class: 'sh-doc-totals' }, el('tbody', {},
@@ -1112,6 +1117,7 @@
       finally { this.busy = false; btn.disabled = false; }
     },
   };
+  App.sumHours = sumHours;
   root.App = App;
   document.addEventListener('DOMContentLoaded', () => App.init());
 })(typeof window !== 'undefined' ? window : globalThis);
