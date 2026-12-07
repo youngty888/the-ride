@@ -2078,7 +2078,18 @@ const App = {
     };
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    // Early installs saved six made-up events (e.g. 'Daytona Bike Week',
+    // '2105 going'). Hide them; match name AND description so a real event is never hidden.
+    const demoEvents = new Set([
+      'Sturgis Motorcycle Rally|The largest motorcycle rally in the world. 10 days of riding, music, and culture.',
+      'Laughlin River Run|Annual motorcycle rally along the Colorado River. Casino hotels, bike shows, and scenic rides.',
+      'Daytona Bike Week|10-day motorcycle event with racing, bike shows, and beach riding.',
+      'Tucson Bike Night|Monthly bike night at Saguaro Harley. Food trucks, live music, and bike show. 6 PM start.',
+      'Catalina Highway Charity Ride|Annual charity ride up Catalina Highway benefiting local veterans. $20 entry, all proceeds donated.',
+      'Phoenix Bike Fest|3-day motorcycle festival with stunt shows, vendors, and live music.',
+    ]);
     const events = Storage.getEvents().filter(event => {
+      if (!event || demoEvents.has(`${event.name}|${event.description}`)) return false;
       const end = parseEventDate(event.endDate || event.startDate);
       end.setHours(23, 59, 59, 999);
       return end >= today;
