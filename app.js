@@ -736,7 +736,8 @@ const App = {
       tankRange: parseInt(document.getElementById('bikeTankRange').value) || 100,
       color: document.getElementById('bikeColor').value || '',
       nickname: document.getElementById('bikeNickname').value || '',
-      mileage: parseInt(document.getElementById('bikeMileage').value) || 0,
+      // Keep tenths of a mile that a ride added; parseInt used to cut them off on every edit.
+      mileage: Math.round(Math.max(0, parseFloat(document.getElementById('bikeMileage').value) || 0) * 100) / 100,
       engineSize: document.getElementById('bikeEngineSize').value || '',
       tankSize: parseFloat(document.getElementById('bikeTankSize').value) || null,
       mpg: parseInt(document.getElementById('bikeMpg').value) || null,
