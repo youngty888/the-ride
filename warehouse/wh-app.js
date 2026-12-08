@@ -615,6 +615,8 @@
   async function transition(to, label) {
     await flushSave();
     if (Object.keys(S.ed.dirty).length) return flash('Your changes are not saved yet, so the status was not changed.', 'err', 7000);
+    // The fitment list has its own Save button; a status change would approve the old list.
+    if (S.ed.fitsDirty) return flash('Tap “Save fitment list” first. The status was not changed.', 'err', 7000);
     const r = await confirmDialog(label, `${S.ed.item.sku}: ${STATUS[S.ed.item.status]} → ${STATUS[to]}`, label, true);
     if (!r) return;
     try {
