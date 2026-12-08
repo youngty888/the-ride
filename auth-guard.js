@@ -16,7 +16,7 @@ const RideAuth = {
         headers: { apikey: config.anonKey, 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_token: session.refresh_token })
       }).then(async response => {
-        if (!response.ok) throw new Error('Sign in again to continue.');
+        if (!response.ok) throw Object.assign(new Error('Sign in again to continue.'), { status: response.status });
         const next = await response.json();
         if (this.read()?.access_token !== original) throw new Error('Account changed. Reload Ride.');
         RideSessionStore.setItem(this.key, JSON.stringify(next)); return next;
@@ -31,11 +31,39 @@ const RideAuth = {
       signal: AbortSignal.timeout(15000),
       headers: { apikey: config.anonKey, Authorization: `Bearer ${session.access_token}` }
     });
-    if (!response.ok) throw new Error('Sign in again to continue.');
+    if (!response.ok) throw Object.assign(new Error('Sign in again to continue.'), { status: response.status });
     const user = await response.json();
     if (this.read()?.access_token !== session.access_token) throw new Error('Account changed. Reload Ride.');
     session.user = user; RideSessionStore.setItem(this.key, JSON.stringify(session));
     return session;
+  },
+  // No signal or a server that is down says nothing about the sign-in itself.
+  unreachable(error) {
+    return ['TypeError', 'TimeoutError', 'AbortError'].includes(error?.name)
+      || error?.status >= 500 || error?.status === 429;
+  },
+  // The app stays locked; the rider gets a retry instead of a sign-in form that cannot work.
+  showRetry() {
+    // index.html hides the page until sign-in is checked, so this box turns itself visible.
+    const box = document.createElement('div');
+    box.id = 'rideNoSignal';
+    box.setAttribute('role', 'alertdialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', 'Cannot reach RIDE');
+    box.style.cssText = 'visibility:visible;position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:#111;color:#fff;font:18px/1.4 system-ui,sans-serif';
+    const title = document.createElement('strong');
+    title.textContent = 'Can\u2019t reach RIDE';
+    const text = document.createElement('p');
+    text.textContent = 'Check your signal, then try again. You have not been signed out.';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Try again';
+    retry.style.cssText = 'min-height:48px;min-width:200px;border:0;border-radius:8px;background:#ff6b1a;color:#111;font:700 18px system-ui,sans-serif';
+    retry.addEventListener('click', () => location.reload());
+    box.append(title, text, retry);
+    document.body.append(box);
+    retry.focus();
+    window.addEventListener('online', () => location.reload(), { once: true });
   }
 };
 // A password reset or invite link can land on the app instead of the sign-in page
@@ -44,6 +72,8 @@ const RideAuth = {
 const passwordLink = /^#(?=.*access_token=)(?=(.*&)?type=(recovery|invite)(&|$))/.test(location.hash || '');
 RideAuth.ready = passwordLink
   ? Promise.resolve(location.replace(`auth.html?mode=invite${location.hash}`) || null)
-  : RideAuth.verify().catch(() => {
-    location.replace('auth.html'); return null;
+  : RideAuth.verify().catch(error => {
+    if (RideAuth.unreachable(error)) RideAuth.showRetry();
+    else location.replace('auth.html');
+    return null;
   });
