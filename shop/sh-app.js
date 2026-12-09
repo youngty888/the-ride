@@ -30,6 +30,8 @@
   // Closed folder (Tyler, Nov 26): a completed work order, or an estimate closed by hand,
   // leaves the job board and lives in "Closed". Search still finds it.
   const isClosed = j => j.status === 'complete' || (j.status === 'estimate' && !!j.closed_at);
+  // The year a closed job counts toward: its job date, or when it was closed if no date was set.
+  const jobYear = j => String(j.job_date || j.closed_at || j.updated_at || '').slice(0, 4);
   const NEEDS_016 = ' (ask Tyler to run the shop-016 SQL file)';
   const needs016 = e => /Could not find the function|schema cache|closed_at|tracking_number/i.test(e?.message || '') ? NEEDS_016 : '';
 
@@ -65,7 +67,7 @@
 
   const App = {
     user: null, jobs: [], customers: [], bikes: [], settings: null, savedJobs: [], parts: [],
-    filter: '', search: '', form: null, partForm: null, busy: false, photoCache: new Map(),
+    filter: '', search: '', year: String(new Date().getFullYear()), form: null, partForm: null, busy: false, photoCache: new Map(),
 
     // ---------- startup / sign-in ----------
     async init() {
@@ -86,6 +88,7 @@
       $('shSettingsBtn').addEventListener('click', () => this.openSettings());
       document.querySelectorAll('[data-go-settings]').forEach(b => b.addEventListener('click', () => this.openSettings()));
       $('shSearch').addEventListener('input', e => { this.search = e.target.value; this.renderJobs(); });
+      $('shYearPick').addEventListener('change', e => { this.year = e.target.value; this.renderJobs(); });
       $('shFilter').addEventListener('click', e => {
         const b = e.target.closest('[data-filter]'); if (!b) return;
         this.filter = b.dataset.filter;
@@ -257,12 +260,13 @@
       $('shPartsChip').textContent = `Parts on order${onOrder ? ` (${onOrder})` : ''}`;
       $('shClosedChip').textContent = `Closed${closedCount ? ` (${closedCount})` : ''}`;
       $('shPartsTools').hidden = this.filter !== 'parts';
+      $('shYearBar').hidden = this.filter !== 'closed';
       if (this.filter === 'parts') { $('shUnpaidSummary').hidden = true; return this.renderParts(); }
       const q = this.search.trim().toLowerCase();
       let closedHidden = 0;
       const rows = this.jobs.filter(j => {
         if (this.filter === 'unpaid') { if (j.status === 'estimate' || (j.payment_status || 'unpaid') === 'paid') return false; }
-        else if (this.filter === 'closed') { if (!isClosed(j)) return false; }
+        else if (this.filter === 'closed') { if (!isClosed(j) || (this.year && jobYear(j) !== this.year)) return false; }
         else if (this.filter && j.status !== this.filter) return false;
         if (!q) return true;
         const c = this.customer(j.customer_id) || {}; const b = this.bike(j.bike_id) || {};
@@ -277,6 +281,7 @@
         if (this.filter === 'closed' || this.filter === 'unpaid' || q || !isClosed(j)) return true;
         closedHidden++; return false;
       });
+      if (this.filter === 'closed') this.renderYearBar(rows);
       if (this.filter === 'closed') rows.sort((x, y) => String(y.closed_at || y.updated_at || '').localeCompare(String(x.closed_at || x.updated_at || '')));
       const sum = $('shUnpaidSummary');
       if (this.filter === 'unpaid' && rows.length) {
@@ -309,7 +314,7 @@
               el('strong', { text: c.name || '(no name)' }),
               el('span', { class: 'sh-job-total', text: money(j.total_amount) })),
             el('div', { class: 'sh-job-sub' },
-              el('span', { text: wo(j.estimate_number) }),
+              el('span', { class: 'sh-job-wo', text: wo(j.estimate_number) }),
               el('span', { text: fmtDate(j.job_date) }),
               el('span', { class: 'sh-pill', text: STATUS_LABEL[j.status] || j.status }),
               j.status === 'estimate' ? null : el('span', { class: `sh-pill sh-pay-${j.payment_status || 'unpaid'}`, text: this.payText(j) }),
@@ -346,6 +351,23 @@
       } finally { this.busy = false; await this.refresh(); }
     },
 
+    // ---------- Closed: pick a year, see the count and total of finished work orders ----------
+    renderYearBar(rows) {
+      const pick = $('shYearPick');
+      const years = [...new Set(this.jobs.filter(isClosed).map(jobYear).filter(y => /^\d{4}$/.test(y)))];
+      const now = String(new Date().getFullYear());
+      if (!years.includes(now)) years.push(now);
+      years.sort((a, b) => b.localeCompare(a));
+      const want = [...years.map(y => [y, y]), ['', 'All years']];
+      if (pick.options.length !== want.length || want.some(([v], i) => pick.options[i].value !== v))
+        pick.replaceChildren(...want.map(([v, t]) => el('option', { value: v, text: t })));
+      pick.value = this.year;
+      const done = rows.filter(j => j.status === 'complete');
+      const cents = done.reduce((n, j) => n + ShCalc.centsOf(j.total_amount ?? 0), 0n);
+      $('shYearSum').textContent = `${done.length} finished job${done.length === 1 ? '' : 's'} · ${ShCalc.money(cents)}`
+        + (rows.length > done.length ? ` · ${rows.length - done.length} closed estimate${rows.length - done.length === 1 ? '' : 's'}` : '');
+    },
+
     // ---------- parts on order (shop-016) ----------
     renderParts() {
       const box = $('shJobsList');
@@ -364,7 +386,7 @@
               el('span', { text: p.supplier_name ? `From ${p.supplier_name}` : 'Vendor not set' }),
               p.received ? el('span', { text: `Received ${fmtDate(p.received_at)}` })
                 : el('span', { class: late ? 'sh-tag sh-tag-late' : '', text: p.eta ? `ETA ${fmtDate(p.eta)}${late ? ' (late)' : ''}` : 'No ETA' }),
-              el('span', { text: j ? `${wo(j.estimate_number)} · ${c?.name || ''}` : 'Shop stock' }),
+              el('span', { class: j ? 'sh-job-wo' : '', text: j ? `${wo(j.estimate_number)} · ${c?.name || ''}` : 'Shop stock' }),
               p.order_number ? el('span', { text: `Order ${p.order_number}` }) : null),
             el('div', { class: 'sh-job-desc sh-part-track', text: p.tracking_number ? `Tracking ${p.tracking_number}` : 'No tracking # yet' })),
           el('div', { class: 'sh-job-actions' },
