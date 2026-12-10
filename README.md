@@ -64,6 +64,6 @@ MIT
 There is no build step. Two helper commands (Node 18+):
 
 - `npm test` runs every test in `tests/` (or `node scripts/test.js`).
-- `npm run bump` re-stamps the `?v=` cache-busting tag on every script and stylesheet in `index.html` and `auth.html` so phones fetch changed files. Run it before every push that changes a script or stylesheet. To stamp only some files: `node scripts/bump-version.js app.js map.js`. It fails loudly if a page references a missing file.
+- `npm run bump` re-stamps the `?v=` cache-busting tag on every script and stylesheet in the app pages (rider, shop, pay, tow, warehouse) so phones fetch changed files. Run it before every push that changes a script or stylesheet. To stamp only some files: `node scripts/bump-version.js app.js shop/sh-app.js` (use the folder path). It fails loudly if a page references a missing file.
 
 Text files are stored with LF line endings (see `.gitattributes`).
