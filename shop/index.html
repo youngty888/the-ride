@@ -8,7 +8,7 @@
 <title>SIC Cycles — Shop</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="sic-icon-180.png">
-<link rel="stylesheet" href="sh.css?v=20261205a">
+<link rel="stylesheet" href="sh.css?v=20261209a">
 </head>
 <body>
 <header class="sh-header">
@@ -109,6 +109,10 @@
     </div>
     <div id="shTaxWarning" class="sh-warn" hidden>Tax rate is not set yet. Open <button type="button" class="sh-link" data-go-settings>Settings</button> to enter the shop's rate.</div>
     <div id="shUnpaidSummary" class="sh-muted" role="status" hidden></div>
+    <div id="shYearBar" class="sh-parts-tools" hidden>
+      <label>Year <select id="shYearPick" aria-label="Show closed jobs from this year"></select></label>
+      <span id="shYearSum" class="sh-muted" role="status"></span>
+    </div>
     <div id="shPartsTools" class="sh-parts-tools" hidden>
       <button type="button" class="sh-btn sh-btn-primary" id="shOrderPartBtn">+ Order a part</button>
       <span class="sh-muted">Parts stay here until you press Received.</span>
@@ -324,7 +328,7 @@
 <script src="../show-password.js?v=20261119a"></script>
 <script src="sh-calc.js?v=20261119b"></script>
 <script src="sh-api.js?v=20261129b"></script>
-<script src="sh-app.js?v=20261206a"></script>
+<script src="sh-app.js?v=20261209a"></script>
 <script src="home-app.js?v=20261201a"></script>
 </body>
 </html>
