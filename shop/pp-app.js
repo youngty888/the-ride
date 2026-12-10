@@ -38,7 +38,7 @@
   }
 
   const App = {
-    plans: [], payments: [], customers: [], bikes: [], staff: {}, current: null, editing: null, busy: false,
+    plans: [], payments: [], customers: [], bikes: [], staff: {}, current: null, editing: null, busy: false, payTries: new Map(),
 
     async init() {
       this.bind();
@@ -267,9 +267,18 @@
       if (!date || !/^\d+(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) { this.message('Enter the date and an amount like 500 or 500.00.', true); return; }
       const c = this.customer(p.customer_id);
       if (!root.confirm(`Mark ${money(amount)} received from ${c?.name || 'the customer'} on ${fmtDate(date)}?`)) return;
-      await this.write($('ppPaySave'), 'Saving…', () => ShApi.rpc('shop_record_plan_payment', { p_payment_id: genId(),
-        p_payment: { plan_id: p.id, amount, received_date: date, method: $('ppPayMethod').value, notes: $('ppPayNotes').value } }),
-        `Saved ${money(amount)}.`, () => this.openPlan(p.id));
+      const payment = { plan_id: p.id, amount, received_date: date, method: $('ppPayMethod').value, notes: $('ppPayNotes').value };
+      // The same payment sent again after a failed try keeps its id, so the database
+      // records it once even if the first try got there and only the reply was lost.
+      const key = JSON.stringify(payment);
+      if (!this.payTries.has(key)) this.payTries.set(key, genId());
+      let again = false;
+      await this.write($('ppPaySave'), 'Saving…', async () => {
+        const r = await ShApi.rpc('shop_record_plan_payment', { p_payment_id: this.payTries.get(key), p_payment: payment });
+        this.payTries.delete(key);
+        again = r?.duplicate === true;
+      }, () => again ? `That ${money(amount)} payment was already saved, so it was not added twice. If this is a second payment, tap Save payment again.` : `Saved ${money(amount)}.`,
+        () => this.openPlan(p.id));
     },
 
     async deletePayment(x) {
@@ -279,7 +288,7 @@
 
     async write(btn, busyText, call, okText, after) {
       this.busy = true; const label = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = busyText; }
-      try { await call(); if (await this.refresh()) { after(); this.message(okText); } }
+      try { await call(); if (await this.refresh()) { after(); this.message(typeof okText === 'function' ? okText() : okText); } }
       catch (e) { this.message(e.message, true); }
       finally { this.busy = false; if (btn) { btn.disabled = false; btn.textContent = label; } }
     },
