@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-05",
+  "updated": "2026-12-08",
   "note": "Only confirmed events go here. Each needs a source link. Past events hide themselves.",
   "events": [
     {
@@ -57,14 +57,6 @@
       "start": "2026-12-04",
       "end": "2026-12-08",
       "source": "https://www.meetup.com/sportbike-riders-of-tucson/"
-    },
-    {
-      "id": "soldado-toy-drive-2026",
-      "title": "Soldado Christmas Toy Drive - Sat Dec 12, 12-6pm",
-      "detail": "Free. Bring a new toy. Superstition Harley-Davidson, Apache Junction.",
-      "start": "2026-12-08",
-      "end": "2026-12-12",
-      "source": "https://superstitionhd.com/events"
     },
     {
       "id": "hd-tucson-sip-and-shop-2026-12",
