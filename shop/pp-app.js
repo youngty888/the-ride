@@ -384,8 +384,13 @@
       try {
         const newBike = bid === '__new';
         if (cid === '__new' || newBike) {
-          const customerId = cid === '__new' ? genId() : cid; const c = this.customer(cid);
-          const bikeId = newBike ? genId() : null;
+          // Keep the same new ids for this form, so a retry after a failed save
+          // updates the customer/bike it already made instead of adding a second.
+          const ed = this.editing;
+          if (cid === '__new' && !ed.newCustomerId) ed.newCustomerId = genId();
+          if (newBike && !ed.newBikeId) ed.newBikeId = genId();
+          const customerId = cid === '__new' ? ed.newCustomerId : cid; const c = this.customer(cid);
+          const bikeId = newBike ? ed.newBikeId : null;
           await ShApi.rpc('shop_save_customer', { p_customer_id: customerId,
             p_customer: cid === '__new' ? { name: v('ppCName'), phone: v('ppCPhone'), email: v('ppCEmail'), address: v('ppCAddress') }
               : { name: c.name, phone: c.phone, email: c.email, address: c.address },
