@@ -48,7 +48,10 @@
   // ---------- notes kept in this browser ----------
   const keyFor = () => 'sicc-syndicate-' + ($('syDate').value || 'undated');
   function saveDraft() {
-    const data = {};
+    // Start from what is already kept: job and part boxes are not on the page while
+    // the shop data is loading or out of reach, and their notes must not be dropped.
+    let data = {};
+    try { data = JSON.parse(localStorage.getItem(keyFor()) || '{}') || {}; } catch { data = {}; }
     for (const f of $('syForm').elements) {
       if (!f.name || f.name === 'meeting_date') continue;
       data[f.name] = f.type === 'checkbox' ? f.checked : f.value;
