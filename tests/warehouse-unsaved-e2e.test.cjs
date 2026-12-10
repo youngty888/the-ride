@@ -60,4 +60,13 @@ test('a failed save is not thrown away by Back or a status change', { skip: chro
   await page.evaluate(() => { window.saveFails = false; });
   await page.getByRole('button', { name: '← Back' }).click();
   await page.getByRole('cell', { name: 'New title' }).waitFor();
+
+  // A fitment line that was typed but not saved blocks the status change.
+  await page.locator('table.grid tbody tr').first().click();
+  await page.getByRole('button', { name: /Add fitment/ }).click();
+  await page.getByLabel('Platform').fill('FLH Touring');
+  await page.getByRole('button', { name: 'Submit for fitment review' }).click();
+  await page.getByText('Tap “Save fitment list” first').waitFor();
+  assert.equal(await dialog.isVisible(), false);
+  assert.equal(await page.getByLabel('Platform').inputValue(), 'FLH Touring');
 });

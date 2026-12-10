@@ -60,3 +60,8 @@ test('renderList(): fills Community > Events, escapes text, stays empty with not
   assert.match(host.innerHTML, /Coming up[\s\S]*&lt;img&gt;/);
   assert.doesNotMatch(host.innerHTML, /<img>|javascript:/);
 });
+
+// Tyler asked for this one to come off the app and stay off.
+test('the Soldado toy drive is not listed', () => {
+  assert.ok(!data.events.some(e => /soldado/i.test(JSON.stringify(e))));
+});

@@ -280,10 +280,17 @@
     }
     $('twAddForm').addEventListener('input', addPricePreview); addPricePreview();
     $('twAddForm').addEventListener('submit', async e => {
-      e.preventDefault(); const f = e.target; const fd = new FormData(f); const p = Object.fromEntries(fd);
+      e.preventDefault(); const f = e.target; const b = f.querySelector('button[type=submit]');
+      if (b.disabled) return;
+      const p = Object.fromEntries(new FormData(f));
       p.to_shop = f.to_shop.checked; p.ride_along = f.ride_along.checked;
-      try { const t = await call('shop_tow_add_call', { p }, null); f.reset(); $('twAddWrap').open = false;
-        msg(`${t.ref} added. Send them the waiver link (on the card) and the payment link.`); load(); } catch { /* shown */ }
+      b.disabled = true; b.textContent = 'Adding…';   // a second tap would add the same tow twice
+      try { const t = await call('shop_tow_add_call', { p }, null); f.reset(); addPricePreview(); $('twAddWrap').open = false;
+        msg(`${t.ref} added. Send them the waiver link (on the card) and the payment link.`); load(); }
+      catch (err) {
+        // No answer from the server: it may have saved, so look before adding again.
+        if (!err.status) { await load(); msg('Could not confirm the tow was added. Check your signal and the board before adding it again.', true); }
+      } finally { b.disabled = false; b.textContent = 'Add to board'; }
     });
     $('twSignInForm').addEventListener('submit', async e => {
       e.preventDefault();

@@ -25,14 +25,20 @@
 
   async function request(path, { token, ...options } = {}) {
     if (!configured()) throw new Error('SETUP_REQUIRED');
-    const response = await fetch(`${config.url}${path}`, {
-      ...options,
-      headers: {
-        apikey: config.anonKey,
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
-      }
-    });
+    let response;
+    try {
+      response = await fetch(`${config.url}${path}`, {
+        ...options,
+        headers: {
+          apikey: config.anonKey,
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        }
+      });
+    } catch {
+      // The browser's own words ("Failed to fetch", "Load failed") mean nothing to a rider.
+      throw new Error('Could not reach the sign-in server. Check your signal and try again.');
+    }
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.msg || body.message || body.error_description || 'Request failed.');
     return body;

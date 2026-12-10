@@ -284,7 +284,7 @@ const AlertsModule = {
   },
 
   /* ================= Prefetch corridor (item 1) ================= */
-  async prefetchCorridor(route) {
+  async prefetchCorridor(route, quiet) {
     this.corridorReady = false;
     this.corridorHazards = [];
     if (!route) { this.rebuildIndex(); return; }
@@ -301,6 +301,8 @@ const AlertsModule = {
       this.corridorReady = true;
     } catch (e) { /* ride still works, just without the history layer */ }
     this.rebuildIndex();
+    // A timed refresh stays silent when it works; a failure is still reported.
+    if (quiet && this.corridorReady) return;
     App.toast(this.corridorReady
       ? `Route cached: ${this.corridorHazards.length} crash cluster${this.corridorHazards.length === 1 ? '' : 's'} + your reports. No network needed while riding.`
       : 'Riding without the crash cache — data file unavailable.');
@@ -512,7 +514,7 @@ const AlertsModule = {
     this.rebuildIndex();
     this.renderMapReports();
     const route = RouteModule.activeRoute();
-    if (route) await this.prefetchCorridor(route);
+    if (route) await this.prefetchCorridor(route, quiet);
     else if (!quiet) App.toast('Reports refreshed.');
   },
 

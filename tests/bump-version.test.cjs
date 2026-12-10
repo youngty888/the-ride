@@ -2,7 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {bump, stamp, referencedFiles} = require('../scripts/bump-version.js');
+const {bump, stamp, referencedFiles, repoPath, PAGES} = require('../scripts/bump-version.js');
 
 const page = `<head>
 <link href="https://fonts.googleapis.com/css2?family=Inter&display=swap" rel="stylesheet">
@@ -49,8 +49,23 @@ test('stamp is a 12-digit UTC timestamp', () => {
   assert.equal(stamp(new Date(Date.UTC(2026, 8, 21, 13, 5))), '202609211305');
 });
 test('the real pages only reference files that exist', () => {
-  for (const name of ['index.html', 'auth.html']) {
+  for (const name of PAGES) {
     const html = fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
-    for (const ref of referencedFiles(html)) assert.ok(fs.existsSync(path.join(__dirname, '..', ref)), `${name}: ${ref}`);
+    for (const ref of referencedFiles(html)) assert.ok(fs.existsSync(path.join(__dirname, '..', repoPath(name, ref))), `${name}: ${ref}`);
   }
+});
+test('every app page is covered, including folders', () => {
+  const root = path.join(__dirname, '..');
+  const pages = ['.', 'pay', 'tow', 'warehouse', 'shop'].flatMap(dir =>
+    fs.readdirSync(path.join(root, dir)).filter(f => f.endsWith('.html')).map(f => path.posix.join(dir, f)));
+  for (const page of pages) {
+    const refs = referencedFiles(fs.readFileSync(path.join(root, page), 'utf8'));
+    if (refs.length) assert.ok(PAGES.includes(page), `${page} is missing from PAGES`);
+  }
+});
+test('naming a shop file stamps it from the shop page and from pages that borrow it', () => {
+  const shop = '<script src="sh-api.js?v=1"></script><script src="../d4d.js?v=1"></script>';
+  assert.ok(bump(shop, '2', ['shop/sh-api.js'], 'shop/index.html').includes('"sh-api.js?v=2"'));
+  assert.ok(bump(shop, '2', ['d4d.js'], 'shop/index.html').includes('"../d4d.js?v=2"'));
+  assert.ok(bump('<script src="../shop/sh-api.js?v=1"></script>', '2', ['shop/sh-api.js'], 'pay/index.html').includes('?v=2"'));
 });
