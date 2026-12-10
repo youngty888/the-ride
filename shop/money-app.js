@@ -17,11 +17,21 @@
     $('moFrom').value = ymd(from); $('moTo').value = ymd(n);
   }
 
+  // Never leave another period's figures under the dates now picked.
+  function blank() {
+    ['moIn', 'moOut', 'moNet'].forEach(id => { $(id).textContent = '–'; });
+    $('moInRows').replaceChildren(); $('moOutRows').replaceChildren(); $('moPartNote').textContent = '';
+  }
+
+  let asked = 0;
   async function load() {
     const from = $('moFrom').value, to = $('moTo').value;
+    const n = ++asked;   // only the newest request may fill the page
+    blank();
     if (!from || !to) return;
     try {
       const m = await ShApi.rpc('shop_money_summary', { p_from: from, p_to: to });
+      if (n !== asked) return;
       msg('');
       $('moIn').textContent = money(m.money_in); $('moOut').textContent = money(m.money_out); $('moNet').textContent = money(m.net);
       $('moInRows').replaceChildren(
@@ -32,9 +42,10 @@
       $('moOutRows').replaceChildren(...(cats.length ? cats.map(c => row([c.category], [String(c.count), 'num'], [money(c.amount), 'num'])) : [row(['No receipts in this period.'], [''], [''])]));
       show('moMain');
     } catch (e) {
+      if (n !== asked) return;
       if (/money access/.test(e.message || '')) { show('moBlocked'); return; }
       if (e.status === 401) { $('moBlockedText').textContent = 'Sign in on the shop page first.'; show('moBlocked'); return; }
-      if (/Pick a date range/.test(e.message || '')) { msg('The From date is after the To date.', true); return; }
+      if (/Pick a date range/.test(e.message || '')) { msg('The From date is after the To date.', true); show('moMain'); return; }
       msg(e.status === 404 ? 'Money is not set up on the server yet (ask Tyler to run the shop-011 SQL file).' : `Could not load money: ${e.message}`, true);
       show('moMain');
     }
