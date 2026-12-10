@@ -214,8 +214,14 @@
     if (p === 'month') from = new Date(n.getFullYear(), n.getMonth(), 1);
     $('twPayFrom').value = ymd(from); $('twPayTo').value = ymd(to);
   }
+  // Only the newest request may fill the page, and a failed one clears the old
+  // period's totals so they are never shown under the new dates.
+  let paySeq = 0;
   async function loadPay() {
-    let r; try { r = await call('shop_tow_pay', { p_from: $('twPayFrom').value, p_to: $('twPayTo').value }); } catch { return; }
+    const seq = ++paySeq;
+    let r; try { r = await call('shop_tow_pay', { p_from: $('twPayFrom').value, p_to: $('twPayTo').value }); }
+    catch { if (seq === paySeq) $('twPayOut').replaceChildren(el('p', 'Could not load pay for these dates. Try again.', 'sh-muted')); return; }
+    if (seq !== paySeq) return;
     const out = [];
     if (r.admin) {
       const s = el('div', null, 'sh-card');
