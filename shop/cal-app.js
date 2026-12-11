@@ -21,6 +21,21 @@
     return n;
   }
 
+  // The server hands back at most 1,000 rows per request, so read in pages until a
+  // short page comes back. Without this, appointments (and customers, bikes, jobs)
+  // past the first 1,000 silently disappear from the calendar.
+  const PAGE = 1000;
+  async function selectAll(table, query) {
+    const out = [];
+    for (let i = 0; i < 100; i++) {
+      const rows = await ShApi.select(table, `${query}&limit=${PAGE}&offset=${out.length}`);
+      if (!Array.isArray(rows)) break;
+      out.push(...rows);
+      if (rows.length < PAGE) break;
+    }
+    return out;
+  }
+
   const App = {
     appts: [], customers: [], bikes: [], jobs: [], me: null, month: null, day: null, cur: null, busy: false,
 
@@ -75,10 +90,10 @@
     async refresh() {
       try {
         const [appts, customers, bikes, jobs] = await Promise.all([
-          ShApi.select('shop_appointments', 'select=*&order=starts_at.asc'),
-          ShApi.select('shop_customers', 'select=id,name,phone&order=name.asc'),
-          ShApi.select('shop_bikes', 'select=id,customer_id,make,model,year'),
-          ShApi.select('shop_jobs', 'select=id,estimate_number,customer_id,work_description,status&order=job_date.desc'),
+          selectAll('shop_appointments', 'select=*&order=starts_at.asc,id.asc'),
+          selectAll('shop_customers', 'select=id,name,phone&order=name.asc,id.asc'),
+          selectAll('shop_bikes', 'select=id,customer_id,make,model,year&order=id.asc'),
+          selectAll('shop_jobs', 'select=id,estimate_number,customer_id,work_description,status&order=job_date.desc,id.asc'),
         ]);
         Object.assign(this, { appts, customers, bikes, jobs });
         return true;
