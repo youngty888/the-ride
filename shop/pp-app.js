@@ -37,6 +37,21 @@
     return n;
   }
 
+  // The server hands back at most 1,000 rows per request, so read in pages until a
+  // short page comes back. Without this the newest payments (listed last) drop out of
+  // every balance once there are over 1,000, and paid-up customers show as late.
+  const PAGE = 1000;
+  async function selectAll(table, query) {
+    const out = [];
+    for (let i = 0; i < 100; i++) {
+      const rows = await ShApi.select(table, `${query}&limit=${PAGE}&offset=${out.length}`);
+      if (!Array.isArray(rows)) break;
+      out.push(...rows);
+      if (rows.length < PAGE) break;
+    }
+    return out;
+  }
+
   const App = {
     plans: [], payments: [], customers: [], bikes: [], staff: {}, current: null, editing: null, busy: false, payTries: new Map(),
 
@@ -82,10 +97,10 @@
     async refresh() {
       try {
         const [plans, payments, customers, bikes, staff] = await Promise.all([
-          ShApi.select('shop_payment_plan_summary', 'select=*&order=sale_date.desc'),
-          ShApi.select('shop_plan_payments', 'select=*&order=received_date.asc,created_at.asc'),
-          ShApi.select('shop_customers', 'select=id,name,phone,email,address&order=name.asc'),
-          ShApi.select('shop_bikes', 'select=id,customer_id,vin,make,model,year,mileage'),
+          selectAll('shop_payment_plan_summary', 'select=*&order=sale_date.desc,id.asc'),
+          selectAll('shop_plan_payments', 'select=*&order=received_date.asc,created_at.asc,id.asc'),
+          selectAll('shop_customers', 'select=id,name,phone,email,address&order=name.asc,id.asc'),
+          selectAll('shop_bikes', 'select=id,customer_id,vin,make,model,year,mileage&order=id.asc'),
           ShApi.select('shop_staff', 'select=user_id,display_name'),
         ]);
         Object.assign(this, { plans, payments, customers, bikes });
@@ -94,7 +109,7 @@
         // Loan numbers and Shopify orders come from shop-013. Before it is run the
         // page works as before, with no loan numbers.
         const [refs, held] = await Promise.all([
-          ShApi.select('shop_payment_plans', 'select=id,pay_ref').catch(() => []),
+          selectAll('shop_payment_plans', 'select=id,pay_ref&order=id.asc').catch(() => []),
           ShApi.select('shop_shopify_orders', 'select=*&status=eq.held&order=received_at.asc').catch(() => []),
         ]);
         const refById = Object.fromEntries(refs.map(r => [r.id, r.pay_ref]));
