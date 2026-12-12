@@ -12,7 +12,7 @@
     me: null, names: {}, staff: [], roles: [], systems: [], families: [], catMeas: [],
     items: [], media: {}, fitments: {}, tab: 'mine', queue: 'fitment_review',
     filter: { q: '', status: '', worker: '' }, sort: { key: 'updated_at', dir: -1 },
-    ed: null, uploads: [], lastActivity: Date.now(), importRows: null,
+    ed: null, held: null, uploads: [], lastActivity: Date.now(), importRows: null,
   };
 
   const STATUS = {
@@ -904,12 +904,27 @@
     ['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, () => { S.lastActivity = Date.now(); }, { passive: true }));
     setInterval(async () => {
       if (!S.me) return;
-      if (Date.now() - S.lastActivity > 30 * 60 * 1000) { await flushSave().catch(() => {}); await signOut(); flash('Signed out after 30 minutes without activity.'); return; }
+      if (Date.now() - S.lastActivity > 30 * 60 * 1000) { await idleSignOut(); return; }
       if (document.visibilityState === 'visible' && !S.ed && !$dialog.open && S.tab !== 'import') {
         try { await loadItems(); const f = document.activeElement; if (!f || f === document.body) render(); } catch { /* next time */ }
       }
     }, 60000);
-    addEventListener('beforeunload', e => { if (S.ed && (unsaved(S.ed) || S.uploads.some(u => u.status !== 'done'))) { e.preventDefault(); e.returnValue = ''; } });
+    addEventListener('beforeunload', e => { if (S.held || (S.ed && (unsaved(S.ed) || S.uploads.some(u => u.status !== 'done')))) { e.preventDefault(); e.returnValue = ''; } });
+  }
+  // Still signs out when idle. Changes that could not be saved stay in this page's memory
+  // (not on disk) and come back only if the same person signs in again.
+  async function idleSignOut() {
+    await flushSave().catch(() => {});
+    if (unsaved(S.ed)) S.held = { userId: S.me.user_id, ed: S.ed };
+    clearTimeout(saveTimer);
+    await signOut();
+    flash('Signed out after 30 minutes without activity.' + (S.held ? ' Some changes were not saved. Keep this page open and sign in again to get them back.' : ''), S.held ? 'err' : 'ok', S.held ? 15000 : undefined);
+  }
+  function restoreHeld() {
+    const held = S.held; S.held = null;
+    if (!held || held.userId !== S.me.user_id) return false;
+    S.ed = held.ed;
+    return true;
   }
   async function boot() {
     if (!A.readSession()?.access_token) return showSignIn();
@@ -919,7 +934,9 @@
       if (!S.me.staff) return showNoAccess();
       renderWho(); await loadRefs(); await loadItems();
       if (!has('intake') && isReviewer()) S.tab = 'queues';
+      const restored = restoreHeld();
       render(); startTimers();
+      if (restored) { flash('Your unsaved changes are back.'); loadEditorExtras(); if (Object.keys(S.ed.dirty).length) scheduleSave(); }
     } catch (e) {
       $app.replaceChildren(h('div', { class: 'signin' }, h('h2', {}, 'Warehouse unavailable'), h('p', {}, e.message),
         h('p', { class: 'hint' }, e.status === 404 ? 'The warehouse database has not been installed yet.' : ''), h('button', { class: 'btn', onclick: boot }, 'Try again'), h('button', { class: 'btn', onclick: signOut }, 'Sign out')));
