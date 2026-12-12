@@ -1955,12 +1955,16 @@ const App = {
     // "Last" means the highest mileage, not the record typed in most recently:
     // riders add older services later.
     const services = bike.serviceRecords || [];
-    const lastService = word => services
-      .filter(s => s.type.toLowerCase().includes(word))
+    const lastMatching = test => services
+      .filter(s => test(s.type.toLowerCase()))
       .sort((a, b) => (b.miles || 0) - (a.miles || 0))[0];
+    const lastService = word => lastMatching(type => type.includes(word));
+    // "DOT 4" or "brake and clutch fluid" is a fluid flush, not a pad or rotor check.
+    const fluidWords = /\bbrakes?\s*(?:(?:and|&|\/|\+)\s*clutch\s*)?-?\s*fluid|\bpads\s*(?:and|&|\+)\s*fluid|\bdot\s?[345](?:\.1)?\b/g;
 
     // Find last oil change
-    const lastOil = lastService('oil');
+    // Whole word, so "coil" is not oil. Fork oil is not an engine oil change.
+    const lastOil = lastMatching(type => /\boil/.test(type.replace(/\bfork oil/g, '')));
     if (lastOil) {
       const milesSinceOil = mileage - (lastOil.miles || 0);
       if (milesSinceOil >= 4000) {
@@ -1994,12 +1998,36 @@ const App = {
     }
 
     // Brake check
-    const lastBrake = lastService('brake');
+    const lastBrake = lastMatching(type => /\bbrake/.test(type.replace(fluidWords, '')));
     if (lastBrake) {
       const milesSinceBrake = mileage - (lastBrake.miles || 0);
       if (milesSinceBrake >= 12000) {
         reminders.push({
           text: `Brake check recommended — ${milesSinceBrake.toLocaleString()} miles since last brake service`,
+          urgent: false,
+        });
+      }
+    }
+
+    // Chain and brake fluid only remind after one has been logged (many bikes are belt drive).
+    const lastChain = lastMatching(type => /\bchain/.test(type.replace(/\b(?:cam|timing|primary) chain/g, '')));
+    if (lastChain) {
+      const milesSinceChain = mileage - (lastChain.miles || 0);
+      if (milesSinceChain >= 500) {
+        reminders.push({
+          text: `Chain clean and lube due — ${milesSinceChain.toLocaleString()} miles since last chain service`,
+          urgent: milesSinceChain >= 1000,
+        });
+      }
+    }
+
+    // Brake fluid ages with time, not miles.
+    const lastFluid = lastMatching(type => type.search(fluidWords) !== -1);
+    if (lastFluid) {
+      const months = Math.floor((Date.now() - Date.parse(lastFluid.date)) / (30.44 * 24 * 60 * 60 * 1000));
+      if (months >= 24) {
+        reminders.push({
+          text: `Brake fluid change due — ${months} months since last change`,
           urgent: false,
         });
       }

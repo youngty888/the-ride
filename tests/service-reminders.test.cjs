@@ -30,3 +30,28 @@ test('an overdue oil change still shows, counted from the highest-mileage record
 test('no oil record still says so', () => {
   assert.match(html([]), /No oil change recorded/);
 });
+
+const rec = (type, miles, date = new Date().toISOString().slice(0, 10)) => ({type, miles, date});
+const oil = rec('Oil Change', 12000);
+
+test('a coil or fork oil job does not count as an oil change', () => {
+  const out = html([rec('Ignition coil', 12000), rec('Fork oil', 12000), rec('Oil Change', 2000)]);
+  assert.match(out, /Oil change overdue/);
+  assert.equal(html([rec('Engine oil + filter', 12000)]), '');
+});
+
+test('chain reminder shows only for a logged chain, after 500 miles', () => {
+  assert.equal(html([oil]), '');
+  assert.equal(html([oil, rec('Chain lube', 12100)]), '');
+  assert.match(html([oil, rec('Chain lube', 11900)]), /Chain clean and lube due — 600 miles/);
+  assert.equal(html([oil, rec('Cam chain tensioner', 100)]), '');
+});
+
+test('brake fluid reminds after two years and does not reset the brake check', () => {
+  assert.match(html([oil, rec('Brake fluid flush', 12000, '2020-01-15')]), /Brake fluid change due/);
+  assert.equal(html([oil, rec('Brake fluid flush', 12000)]), '');
+  const out = html([oil, rec('DOT 4 flush', 12000), rec('Brake Pads', 500)], 13000);
+  assert.match(out, /Brake check recommended/);
+  assert.doesNotMatch(out, /fluid change due/);
+  assert.doesNotMatch(html([oil, rec('Brake pads and fluid', 12000)]), /Brake/);
+});
