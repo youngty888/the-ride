@@ -198,13 +198,13 @@
     async refresh() {
       try {
         const [jobs, customers, bikes, settings, parts, balances, intake] = await Promise.all([
-          ShApi.select('shop_jobs', 'select=*&order=job_date.desc,estimate_number.desc'),
-          ShApi.select('shop_customers', 'select=id,name,phone,email,address&order=name.asc'),
-          ShApi.select('shop_bikes', 'select=id,customer_id,vin,make,model,year,mileage,photo_urls'),
+          ShApi.selectAll('shop_jobs', 'select=*&order=job_date.desc,estimate_number.desc,id.asc'),
+          ShApi.selectAll('shop_customers', 'select=id,name,phone,email,address&order=name.asc,id.asc'),
+          ShApi.selectAll('shop_bikes', 'select=id,customer_id,vin,make,model,year,mileage,photo_urls&order=id.asc'),
           ShApi.select('shop_settings', 'select=*'),
           ShApi.select('shop_part_orders', 'select=*&order=date_ordered.desc,created_at.desc').catch(e => { if (e?.status === 401) throw e; return []; }),
           // shop-017: what each job has been paid. null = that SQL file isn't on the server yet.
-          ShApi.select('shop_job_balances', 'select=*').catch(e => { if (e?.status === 401) throw e; return null; }),
+          ShApi.selectAll('shop_job_balances', 'select=*&order=job_id.asc').catch(e => { if (e?.status === 401) throw e; return null; }),
           // shop-018: how many locked intake photos each job has. null = not on the server yet.
           ShApi.select('shop_condition_photos', 'select=job_id&kind=eq.intake').catch(e => { if (e?.status === 401) throw e; return null; }),
         ]);
