@@ -42,17 +42,17 @@
   const numText = v => { if (v === null || v === undefined || v === '') return ''; const n = Number(v); return Number.isInteger(n) ? String(n) : String(n); };
   // Work order numbers show as IV#1001. The database still stores the plain number.
   const wo = n => (n === null || n === undefined || n === '') ? 'IV#—' : `IV#${n}`;
+  // Every word typed must be somewhere on the job, in any order: "smith softail" finds it.
+  const matchesWords = (query, values) => {
+    const text = values.filter(v => v !== null && v !== undefined).join('\n').toLowerCase();
+    return String(query).toLowerCase().split(/\s+/).filter(Boolean).every(w => text.includes(w));
+  };
   // Adds hour amounts in hundredths so 1.1 + 2.2 prints 3.3 (not 3.3000000000000003).
   const sumHours = list => {
     const hundredths = list.reduce((n, h) => n + (ShCalc.parseScaled(h, 2) || 0n), 0n);
     return (Number(hundredths) / 100).toFixed(2).replace(/\.?0+$/, '');
   };
   const bikeLabel = b => b ? [b.year, b.make, b.model].filter(Boolean).join(' ') : '';
-  // Every word typed must be somewhere on the job, in any order: "smith softail" finds it.
-  const matchesWords = (query, values) => {
-    const text = values.filter(v => v !== null && v !== undefined).join('\n').toLowerCase();
-    return String(query).toLowerCase().split(/\s+/).filter(Boolean).every(w => text.includes(w));
-  };
 
   // Tiny safe DOM builder: text children become text nodes.
   function el(tag, props = {}, ...children) {
@@ -1143,8 +1143,8 @@
       finally { this.busy = false; btn.disabled = false; }
     },
   };
-  App.sumHours = sumHours;
   App.matchesWords = matchesWords;
+  App.sumHours = sumHours;
   root.App = App;
   document.addEventListener('DOMContentLoaded', () => App.init());
 })(typeof window !== 'undefined' ? window : globalThis);
