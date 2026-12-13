@@ -48,6 +48,11 @@
     return (Number(hundredths) / 100).toFixed(2).replace(/\.?0+$/, '');
   };
   const bikeLabel = b => b ? [b.year, b.make, b.model].filter(Boolean).join(' ') : '';
+  // Every word typed must be somewhere on the job, in any order: "smith softail" finds it.
+  const matchesWords = (query, values) => {
+    const text = values.filter(v => v !== null && v !== undefined).join('\n').toLowerCase();
+    return String(query).toLowerCase().split(/\s+/).filter(Boolean).every(w => text.includes(w));
+  };
 
   // Tiny safe DOM builder: text children become text nodes.
   function el(tag, props = {}, ...children) {
@@ -270,8 +275,7 @@
         else if (this.filter && j.status !== this.filter) return false;
         if (!q) return true;
         const c = this.customer(j.customer_id) || {}; const b = this.bike(j.bike_id) || {};
-        const hit = [c.name, c.phone, c.email, b.vin, bikeLabel(b), j.estimate_number, wo(j.estimate_number), j.invoice_number, j.work_description]
-          .some(v => v !== null && v !== undefined && String(v).toLowerCase().includes(q));
+        const hit = matchesWords(q, [c.name, c.phone, c.email, b.vin, bikeLabel(b), j.estimate_number, wo(j.estimate_number), j.invoice_number, j.work_description]);
         // A phone number matches however it was typed: 555-123-4567, (555) 123 4567, 5551234567.
         const qd = q.replace(/\D/g, '');
         return hit || (qd.length >= 3 && /^[\d\s().+-]+$/.test(q) && String(c.phone || '').replace(/\D/g, '').includes(qd));
@@ -1140,6 +1144,7 @@
     },
   };
   App.sumHours = sumHours;
+  App.matchesWords = matchesWords;
   root.App = App;
   document.addEventListener('DOMContentLoaded', () => App.init());
 })(typeof window !== 'undefined' ? window : globalThis);
