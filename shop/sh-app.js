@@ -47,6 +47,33 @@
     const hundredths = list.reduce((n, h) => n + (ShCalc.parseScaled(h, 2) || 0n), 0n);
     return (Number(hundredths) / 100).toFixed(2).replace(/\.?0+$/, '');
   };
+  // The editor shows one row per job name, with one hourly rate. Saved labor lines that
+  // share a name but not a rate (imported or old records) would be folded into one row and
+  // repriced at the shop rate, so each extra rate gets its own row: "Tune up (2)".
+  const splitMixedRates = items => {
+    const keyOf = d => String(d || '').trim().toLowerCase();
+    const taken = new Set((items || []).map(i => keyOf(i.description)));
+    const rows = new Map(); const renamed = [];
+    const out = (items || []).map(it => {
+      if (it.kind !== 'labor') return it;
+      const key = keyOf(it.description); const rate = String(ShCalc.parseScaled(it.unit_price, 2));
+      if (!rows.has(key)) rows.set(key, new Map());
+      const byRate = rows.get(key);
+      if (!byRate.has(rate)) {
+        const name = String(it.description || '').trim();
+        let label = name;
+        if (byRate.size) {
+          let n = 2;
+          while (taken.has(keyOf(`${name} (${n})`))) n++;
+          label = `${name} (${n})`; taken.add(keyOf(label));
+          if (!renamed.includes(name)) renamed.push(name);
+        }
+        byRate.set(rate, label);
+      }
+      return { ...it, description: byRate.get(rate) };
+    });
+    return { items: out, renamed };
+  };
   const bikeLabel = b => b ? [b.year, b.make, b.model].filter(Boolean).join(' ') : '';
 
   // Tiny safe DOM builder: text children become text nodes.
@@ -800,10 +827,12 @@
       else if (job) { $('shBikePick').value = '__none'; this.fillBike(null); }
       else { $('shBikePick').value = ''; this.fillBike(null); }
 
-      for (const row of ShCalc.groupJobs(items)) this.addJob(row);
+      const split = splitMixedRates(items);
+      for (const row of ShCalc.groupJobs(split.items)) this.addJob(row);
       if (!items.length) this.addJob();
       this.recalc();
       this.show('shEditor');
+      if (split.renamed.length) this.message(`${split.renamed.join(', ')} had two labor rates, so it is on separate lines to keep the price.`);
       $('shSaveBtn').disabled = false; $('shSaveBtn').textContent = 'Save estimate';
     },
 
@@ -1140,6 +1169,7 @@
     },
   };
   App.sumHours = sumHours;
+  App.splitMixedRates = splitMixedRates;
   root.App = App;
   document.addEventListener('DOMContentLoaded', () => App.init());
 })(typeof window !== 'undefined' ? window : globalThis);
