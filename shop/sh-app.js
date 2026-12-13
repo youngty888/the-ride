@@ -1048,9 +1048,14 @@
         items = await ShApi.select('shop_job_line_items', `select=kind,description,quantity,unit_price,sort_order&job_id=eq.${encodeURIComponent(jobId)}&order=sort_order.asc`);
       } catch (e) { if (!this.handleAuthError(e)) this.message(`Could not open the estimate: ${e.message}`, true); return; }
       let pays = [];
-      if (this.balances && job.status === 'complete') {
-        pays = await ShApi.select('shop_job_payments', `select=amount,paid_on,method,voided_at&job_id=eq.${encodeURIComponent(jobId)}&order=paid_on.asc`)
-          .then(r => r.filter(p => !p.voided_at)).catch(() => []);
+      if (this.balances) {
+        try {
+          pays = (await ShApi.select('shop_job_payments', `select=amount,paid_on,method,voided_at&job_id=eq.${encodeURIComponent(jobId)}&order=paid_on.asc`)).filter(p => !p.voided_at);
+        } catch (e) {
+          // Never hand a customer a copy that leaves out money they already paid.
+          if (this.handleAuthError(e)) return;
+          if (this.balances[jobId]?.has_payments) { this.message(`Could not load the payments, so the copy was not made. Try again. (${e.message})`, true); return; }
+        }
       }
       this.printJobId = jobId;
       $('shDoc').replaceChildren(...this.buildDoc(job, items, pays).filter(Boolean));
@@ -1100,8 +1105,8 @@
         el('table', { class: 'sh-doc-totals' }, el('tbody', {},
           el('tr', {}, el('td', { text: taxLabel }), el('td', { class: 'num', text: money(job.tax_amount) })),
           el('tr', { class: 'sh-doc-grand' }, el('td', { text: isInv ? 'Total' : 'Estimated total' }), el('td', { class: 'num', text: money(job.total_amount) })),
-          ...(isInv ? pays.map(p => el('tr', { class: 'sh-doc-paid' }, el('td', { text: `Paid ${fmtDate(p.paid_on)} (${PAY_METHOD[p.method] || p.method})` }), el('td', { class: 'num', text: `-${money(p.amount)}` }))) : []),
-          isInv && pays.length ? el('tr', { class: 'sh-doc-grand' }, el('td', { text: 'Balance due' }),
+          ...pays.map(p => el('tr', { class: 'sh-doc-paid' }, el('td', { text: `Paid ${fmtDate(p.paid_on)} (${PAY_METHOD[p.method] || p.method})` }), el('td', { class: 'num', text: `-${money(p.amount)}` }))),
+          pays.length ? el('tr', { class: 'sh-doc-grand' }, el('td', { text: 'Balance due' }),
             el('td', { class: 'num', text: ShCalc.money(ShCalc.centsOf(job.total_amount ?? 0) - pays.reduce((n, p) => n + ShCalc.centsOf(p.amount), 0n)) })) : null)),
         job.customer_notes ? el('div', { class: 'sh-doc-block' }, el('h3', { text: 'Notes' }), el('p', { class: 'sh-pre', text: job.customer_notes })) : null,
         s.estimate_terms ? el('div', { class: 'sh-doc-block sh-doc-terms' }, el('p', { class: 'sh-pre', text: s.estimate_terms })) : null,
