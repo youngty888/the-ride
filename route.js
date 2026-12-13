@@ -204,7 +204,7 @@ const RouteModule = {
     input.addEventListener('input', () => {
       clearTimeout(this.debounceTimers[key]);
       const q = input.value.trim();
-      input.dataset.picked = '';
+      input.dataset.typed = input.value;   // typed, not yet chosen from the list
       if (q.length < 3) { resultsEl.innerHTML = ''; return; }
       resultsEl.innerHTML = '<div class="geo-hint">Searching…</div>';
       this.debounceTimers[key] = setTimeout(async () => {
@@ -252,7 +252,7 @@ const RouteModule = {
             btn.addEventListener('click', () => {
               const r = picks[+btn.dataset.i];
               input.value = r.short;
-              input.dataset.picked = '1';
+              delete input.dataset.typed;
               resultsEl.innerHTML = '';
               onPick({ name: r.short, fullName: r.name, lat: r.lat, lon: r.lon });
             });
@@ -618,10 +618,35 @@ const RouteModule = {
     }
   },
 
+  /* True when the box holds words the rider typed but never chose from the list.
+     The point behind the box is still the old one, so routing would go there. */
+  unpicked(input, point) {
+    return input.dataset.typed === input.value && input.value.trim() !== ((point && point.name) || '');
+  },
+
+  // What to tell the rider about such a box, or '' when every box is good.
+  unpickedMessage() {
+    const to = document.getElementById('planTo');
+    const from = document.getElementById('planFrom');
+    // An emptied start box still means "from where I am" while GPS is the start.
+    const gpsStart = this.originFollowsLocation !== false && !from.value.trim();
+    if (!gpsStart && this.unpicked(from, this.from)) return 'Tap a result under <strong>From</strong>, or tap <strong>Use My Location</strong>.';
+    if (this.unpicked(to, this.to)) return 'Search a destination in the <strong>To</strong> field and tap a result.';
+    for (const row of document.querySelectorAll('#viaList .via-row')) {
+      const input = row.querySelector('.via-input');
+      if (input.value.trim() && this.unpicked(input, { name: row.dataset.name })) {
+        return 'Tap a result for your stop along the way, or remove that stop.';
+      }
+    }
+    return '';
+  },
+
   collectVia() {
     this.via = [];
     document.querySelectorAll('#viaList .via-row').forEach(row => {
-      if (row.dataset.lat && row.dataset.lon) {
+      // A stop whose box was emptied is no longer wanted.
+      const input = row.querySelector('.via-input');
+      if (input.value.trim() && row.dataset.lat && row.dataset.lon) {
         this.via.push({ name: row.dataset.name || 'Stop', lat: +row.dataset.lat, lon: +row.dataset.lon });
       }
     });
@@ -636,6 +661,8 @@ const RouteModule = {
   /* ---------- The main action ---------- */
   async plan(opts = {}) {
     this.collectVia();
+    const unpicked = this.unpickedMessage();
+    if (unpicked) { this.status(unpicked, 'plan-status-error'); return; }
 
     // Current GPS is the default origin and is refreshed at the moment the rider
     // builds the route, rather than using where the planner happened to open.
