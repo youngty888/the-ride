@@ -7,7 +7,7 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'route.js'), 'utf8');
 
 function load({location = {lat: 32.22, lon: -110.97}, saved = []} = {}) {
   const els = {};
-  const el = id => els[id] || (els[id] = {value: '', innerHTML: '', className: '', scrollIntoView() {}});
+  const el = id => els[id] || (els[id] = {value: '', innerHTML: '', className: '', dataset: {}, scrollIntoView() {}});
   const fixes = [];
   const routes = new Map(saved.map(r => [r.id, r]));
   const ctx = vm.createContext({console, Math, Date, Set, JSON, setTimeout,
