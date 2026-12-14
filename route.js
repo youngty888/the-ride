@@ -1090,6 +1090,7 @@ const RouteModule = {
             </div>
           </div>
           <div class="trip-card-region">${App.escapeHtml(t.region)}</div>
+          ${t.alert ? `<div class="trip-card-alert">${App.escapeHtml(t.alert.text)} <a href="${App.escapeHtml(t.alert.url)}" target="_blank" rel="noopener">${App.escapeHtml(t.alert.source)} notice</a> (checked ${App.escapeHtml(t.alert.checked)})</div>` : ''}
           <p class="trip-card-desc">${App.escapeHtml(t.description)}</p>
           <div class="trip-card-season"><strong>Best season:</strong> ${App.escapeHtml(t.bestSeason)}</div>
           <div class="trip-card-rating">${avg ? `★ ${avg} from ${reviews.length} rider${reviews.length === 1 ? '' : 's'}` : 'No rider ratings yet'}</div>
@@ -1109,6 +1110,8 @@ const RouteModule = {
   planTrip(id) {
     const t = this.trips.find(x => x.id === id);
     if (!t) return;
+    // The map service does not know about the closure, so ask before drawing the line.
+    if (t.alert && !confirm(`${t.alert.text}\n\nThe map may still draw the closed section. Plan it anyway?`)) return;
     this.from = { name: t.from.name, lat: t.from.lat, lon: t.from.lon };
     this.to = { name: t.to.name, lat: t.to.lat, lon: t.to.lon };
     this.via = [];
