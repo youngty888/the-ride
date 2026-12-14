@@ -104,3 +104,17 @@ test('after midnight, last night\'s hours decide', () => {
   assert.equal(P.parseHours('Mo-Su 18:00-02:00', at(1, 1)).state, 'open');
   assert.equal(P.parseHours('Mo-Su 18:00-02:00', at(1, 19)).minsToClose, 420);
 });
+test('a listing with two numbers gets a separate Call link for each', () => {
+  const P = load();
+  const list = raw => JSON.stringify(P.phoneList(raw).map(p => p.dial));
+  assert.equal(list('+1 520-555-0100;+1 520-555-0101'), '["+15205550100","+15205550101"]');
+  assert.equal(list('(520) 555-0100, (520) 555-0101'), '["5205550100","5205550101"]');
+  assert.equal(list('520-555-0100 / 520-555-0101'), '["5205550100","5205550101"]');
+  assert.equal(list('520-555-0100 or 520-555-0101'), '["5205550100","5205550101"]');
+  assert.equal(list('520-555-0100 ext. 12'), '["5205550100"]');
+  assert.equal(P.phoneList('520-555-0100 ext. 12')[0].label, '520-555-0100 ext. 12');
+  assert.equal(list('1-800-FLOWERS'), '["1-800-FLOWERS"]');
+  assert.equal(list('520-555-0100;520-555-0100'), '["5205550100"]');
+  assert.equal(list(''), '[]');
+  assert.equal(list('yes'), '[]');
+});
