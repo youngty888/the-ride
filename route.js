@@ -35,6 +35,7 @@ const RouteModule = {
   layers: [],
   markers: [],
   fuelPlan: null,
+  fuelRun: 0,          // only the newest fuel lookup may show its answer
   loadedRouteId: null,
 
   MAX_VIA: 5,
@@ -340,6 +341,20 @@ const RouteModule = {
     };
   },
 
+  /* Look up fuel for a route and show it. Station lookups are slow: if the rider
+     switched or rebuilt the route meanwhile, the old answer is dropped. */
+  async loadFuelPlan(route) {
+    const run = ++this.fuelRun;
+    this.fuelPlan = null;
+    this.renderFuelPlan(true);
+    let plan = null;
+    try { plan = await this.computeFuelPlan(route); } catch (e) { /* shown as failed */ }
+    if (run !== this.fuelRun) return;
+    this.fuelPlan = plan;
+    this.renderFuelPlan(false, !plan);
+    App.updateRouteBar();   // the fuel stop count on the map bar
+  },
+
   /* Walk the polyline accumulating distance; at each multiple of the effective
      range take that coordinate as a target fuel point, then look for real
      stations near it. Warn loudly where no station exists inside range. */
@@ -385,8 +400,7 @@ const RouteModule = {
       }
     }
 
-    this.fuelPlan = { eff, total, stops, gaps, errors, targets: targets.length };
-    return this.fuelPlan;
+    return { eff, total, stops, gaps, errors, targets: targets.length };
   },
 
   /* ================= Drawing ================= */
@@ -685,10 +699,7 @@ const RouteModule = {
     if (results) results.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     // Fuel plan and hazards are cheap-ish; weather is opt-in per tap.
-    this.renderFuelPlan(true);
-    this.computeFuelPlan(this.routes[this.selectedIdx])
-      .then(() => this.renderFuelPlan(false))
-      .catch(() => this.renderFuelPlan(false, true));
+    this.loadFuelPlan(this.routes[this.selectedIdx]);
 
     HazardModule.scanRoute(this.routes[this.selectedIdx])
       .then(() => this.renderHazards())
@@ -702,8 +713,7 @@ const RouteModule = {
     this.selectedIdx = i;
     this.drawRoutes(false);
     this.renderResults();
-    this.renderFuelPlan(true);
-    this.computeFuelPlan(this.routes[i]).then(() => this.renderFuelPlan(false)).catch(() => this.renderFuelPlan(false, true));
+    this.loadFuelPlan(this.routes[i]);
     HazardModule.scanRoute(this.routes[i]).then(() => this.renderHazards()).catch(() => this.renderHazards(true));
     document.getElementById('weatherSection').innerHTML = this.weatherPromptHtml();
     this.bindWeatherButton();
@@ -837,10 +847,7 @@ const RouteModule = {
     if (failed || !this.fuelPlan) {
       el.innerHTML = head + `<div class="err-box">Couldn't reach the map data server for fuel stops. <button type="button" class="btn-secondary" id="fuelRetry">Retry</button></div>`;
       const b = document.getElementById('fuelRetry');
-      if (b) b.addEventListener('click', () => {
-        this.renderFuelPlan(true);
-        this.computeFuelPlan(this.routes[this.selectedIdx]).then(() => this.renderFuelPlan(false)).catch(() => this.renderFuelPlan(false, true));
-      });
+      if (b) b.addEventListener('click', () => this.loadFuelPlan(this.routes[this.selectedIdx]));
       return;
     }
 
@@ -886,11 +893,7 @@ const RouteModule = {
       btn.addEventListener('click', () => this.showFuelStopOptions(+btn.dataset.stop));
     });
     const retry2 = document.getElementById('fuelRetry2');
-    if (retry2) retry2.addEventListener('click', () => {
-      this.renderFuelPlan(true);
-      this.computeFuelPlan(this.routes[this.selectedIdx])
-        .then(() => this.renderFuelPlan(false)).catch(() => this.renderFuelPlan(false, true));
-    });
+    if (retry2) retry2.addEventListener('click', () => this.loadFuelPlan(this.routes[this.selectedIdx]));
   },
 
   showFuelStopOptions(i) {
