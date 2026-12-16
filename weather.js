@@ -260,12 +260,15 @@ const WeatherModule = {
     };
     await Promise.all(Array.from({ length: this.CONCURRENCY }, worker));
 
+    // The rider may have switched or rebuilt the route while this loaded.
+    if (typeof RouteModule !== 'undefined' && RouteModule.activeRoute() !== route) return;
     this.legs = legs;
     this.render();
   },
 
   render() {
     const section = document.getElementById('weatherSection');
+    if (!section) return;   // the results were cleared for a new plan
     const legs = this.legs;
     if (!legs.length) {
       section.innerHTML = `<h3 class="plan-section-title">Route Weather</h3><div class="err-box">No forecast returned. <button type="button" class="btn-secondary wx-retry">Retry</button></div>`;
