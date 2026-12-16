@@ -165,3 +165,24 @@ test('before shop-017 is run, the old label dropdown still works and no Payments
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test('a deposit shows on the estimate copy before the job is finished', { skip }, async () => {
+  const b = await backendWith(['2026-11-27-shop-017-job-payments.sql']);
+  await b.sql(`select set_config('request.jwt.claims', (select json_build_object('sub', user_id, 'role', 'authenticated')::text from public.shop_staff limit 1), false)`);
+  await b.sql(`select public.shop_save_estimate('jobdep0001', 'custdep001', '{"name":"DEPOSIT CUSTOMER"}'::jsonb, null, null, '{}'::jsonb,
+    '[{"kind":"labor","description":"Clutch","quantity":"2","unit_price":"150"}]'::jsonb)`);
+  await b.sql(`select public.shop_set_job_status('jobdep0001', 'in_progress')`);
+  await b.sql(`select public.shop_record_job_payment('paydep0001', 'jobdep0001', '{"amount":"100","method":"cash"}'::jsonb)`);
+  await b.sql(`select set_config('request.jwt.claims', '', false)`);
+  const page = await signedInPage(b);
+  await page.click('button[data-filter="in_progress"]');
+  await page.locator('.sh-job', { hasText: 'DEPOSIT CUSTOMER' }).getByRole('button', { name: 'View / Print' }).click();
+  await page.waitForSelector('#shPrintView:not([hidden])');
+  const doc = await page.locator('#shDoc').innerText();
+  assert.match(doc, /Estimated total\s+\$300\.00/);
+  assert.match(doc, /Paid .*\(Cash\)\s+-\$100\.00/);
+  assert.match(doc, /Balance due\s+\$200\.00/);
+  assert.doesNotMatch(doc, /profit|our cost|Internal/i);
+  assert.deepEqual(page.errors, []);
+  await page.context().close(); await b.close();
+});

@@ -584,7 +584,7 @@ const PoiModule = {
       ${facts.length ? `<div class="poi-facts">${facts.map(([k, v]) =>
         `<div class="poi-fact"><span class="poi-fact-k">${App.escapeHtml(k)}</span><span class="poi-fact-v">${App.escapeHtml(String(v))}</span></div>`).join('')}</div>` : ''}
 
-      ${poi.phone ? `<a class="btn-secondary btn-large poi-btn" href="tel:${App.escapeHtml(poi.phone)}">Call ${App.escapeHtml(poi.phone)}</a>` : ''}
+      ${this.phoneList(poi.phone).map(p => `<a class="btn-secondary btn-large poi-btn" href="tel:${App.escapeHtml(p.dial)}">Call ${App.escapeHtml(p.label)}</a>`).join('')}
 
       <div class="poi-actions">
         <button class="btn-primary poi-btn" id="poiAddRoute">Add to Route</button>
@@ -620,6 +620,23 @@ const PoiModule = {
     document.getElementById('poiNavigate').addEventListener('click', () => {
       MapModule.navigateTo(poi.lat, poi.lon);
     });
+  },
+
+  // Map listings often hold several numbers in one field ("a; b"). Each gets its own
+  // Call button; one link built from the whole field cannot be dialed reliably.
+  phoneList(raw) {
+    const out = [];
+    String(raw || '').split(/[;,]|\s+\/\s+|\s+or\s+/i).forEach(part => {
+      const label = part.trim();
+      // An extension is shown but not dialed: its digits would corrupt the number.
+      const main = label.replace(/\s*(?:ext\.?|extension|x)\s*\d+$/i, '');
+      const digits = main.replace(/\D/g, '');
+      if (digits.length < 3) return;
+      // Letter numbers (1-800-FLOWERS) stay as written so no letters are lost.
+      const dial = /[a-z]/i.test(main) ? main : (main.startsWith('+') ? '+' : '') + digits;
+      if (!out.some(p => p.dial === dial)) out.push({ label, dial });
+    });
+    return out.slice(0, 3);
   },
 
   hideCard() {

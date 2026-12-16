@@ -146,12 +146,16 @@
 
   async function loadWaiver() {
     const boxes = () => document.querySelectorAll('[data-waiver]');
+    // The waiver sits at the bottom of the booking form, so say it at the top too,
+    // before a stranded rider types everything in.
+    const warn = on => document.querySelectorAll('[data-waiver-warn]').forEach(w => { w.hidden = !on; });
     boxes().forEach(d => { d.textContent = 'Loading the waiver…'; });
     try {
       waiver = await rpc('shop_tow_waiver_text');
       const body = waiver.body;
       boxes().forEach(d => { d.textContent = body; });
-    } catch { waiver = null; boxes().forEach(waiverFailed); }
+      warn(false);
+    } catch { waiver = null; boxes().forEach(waiverFailed); warn(true); }
   }
 
   // ---------- booking ----------

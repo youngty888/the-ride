@@ -35,6 +35,7 @@ const RouteModule = {
   layers: [],
   markers: [],
   fuelPlan: null,
+  fuelRun: 0,          // only the newest fuel lookup may show its answer
   loadedRouteId: null,
 
   MAX_VIA: 5,
@@ -204,7 +205,7 @@ const RouteModule = {
     input.addEventListener('input', () => {
       clearTimeout(this.debounceTimers[key]);
       const q = input.value.trim();
-      input.dataset.picked = '';
+      input.dataset.typed = input.value;   // typed, not yet chosen from the list
       if (q.length < 3) { resultsEl.innerHTML = ''; return; }
       resultsEl.innerHTML = '<div class="geo-hint">Searching…</div>';
       this.debounceTimers[key] = setTimeout(async () => {
@@ -252,7 +253,7 @@ const RouteModule = {
             btn.addEventListener('click', () => {
               const r = picks[+btn.dataset.i];
               input.value = r.short;
-              input.dataset.picked = '1';
+              delete input.dataset.typed;
               resultsEl.innerHTML = '';
               onPick({ name: r.short, fullName: r.name, lat: r.lat, lon: r.lon });
             });
@@ -340,6 +341,20 @@ const RouteModule = {
     };
   },
 
+  /* Look up fuel for a route and show it. Station lookups are slow: if the rider
+     switched or rebuilt the route meanwhile, the old answer is dropped. */
+  async loadFuelPlan(route) {
+    const run = ++this.fuelRun;
+    this.fuelPlan = null;
+    this.renderFuelPlan(true);
+    let plan = null;
+    try { plan = await this.computeFuelPlan(route); } catch (e) { /* shown as failed */ }
+    if (run !== this.fuelRun) return;
+    this.fuelPlan = plan;
+    this.renderFuelPlan(false, !plan);
+    App.updateRouteBar();   // the fuel stop count on the map bar
+  },
+
   /* Walk the polyline accumulating distance; at each multiple of the effective
      range take that coordinate as a target fuel point, then look for real
      stations near it. Warn loudly where no station exists inside range. */
@@ -385,8 +400,7 @@ const RouteModule = {
       }
     }
 
-    this.fuelPlan = { eff, total, stops, gaps, errors, targets: targets.length };
-    return this.fuelPlan;
+    return { eff, total, stops, gaps, errors, targets: targets.length };
   },
 
   /* ================= Drawing ================= */
@@ -621,10 +635,35 @@ const RouteModule = {
     }
   },
 
+  /* True when the box holds words the rider typed but never chose from the list.
+     The point behind the box is still the old one, so routing would go there. */
+  unpicked(input, point) {
+    return input.dataset.typed === input.value && input.value.trim() !== ((point && point.name) || '');
+  },
+
+  // What to tell the rider about such a box, or '' when every box is good.
+  unpickedMessage() {
+    const to = document.getElementById('planTo');
+    const from = document.getElementById('planFrom');
+    // An emptied start box still means "from where I am" while GPS is the start.
+    const gpsStart = this.originFollowsLocation !== false && !from.value.trim();
+    if (!gpsStart && this.unpicked(from, this.from)) return 'Tap a result under <strong>From</strong>, or tap <strong>Use My Location</strong>.';
+    if (this.unpicked(to, this.to)) return 'Search a destination in the <strong>To</strong> field and tap a result.';
+    for (const row of document.querySelectorAll('#viaList .via-row')) {
+      const input = row.querySelector('.via-input');
+      if (input.value.trim() && this.unpicked(input, { name: row.dataset.name })) {
+        return 'Tap a result for your stop along the way, or remove that stop.';
+      }
+    }
+    return '';
+  },
+
   collectVia() {
     this.via = [];
     document.querySelectorAll('#viaList .via-row').forEach(row => {
-      if (row.dataset.lat && row.dataset.lon) {
+      // A stop whose box was emptied is no longer wanted.
+      const input = row.querySelector('.via-input');
+      if (input.value.trim() && row.dataset.lat && row.dataset.lon) {
         this.via.push({ name: row.dataset.name || 'Stop', lat: +row.dataset.lat, lon: +row.dataset.lon });
       }
     });
@@ -639,6 +678,8 @@ const RouteModule = {
   /* ---------- The main action ---------- */
   async plan(opts = {}) {
     this.collectVia();
+    const unpicked = this.unpickedMessage();
+    if (unpicked) { this.status(unpicked, 'plan-status-error'); return; }
 
     // Current GPS is the default origin and is refreshed at the moment the rider
     // builds the route, rather than using where the planner happened to open.
@@ -685,10 +726,7 @@ const RouteModule = {
     if (results) results.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     // Fuel plan and hazards are cheap-ish; weather is opt-in per tap.
-    this.renderFuelPlan(true);
-    this.computeFuelPlan(this.routes[this.selectedIdx])
-      .then(() => this.renderFuelPlan(false))
-      .catch(() => this.renderFuelPlan(false, true));
+    this.loadFuelPlan(this.routes[this.selectedIdx]);
 
     HazardModule.scanRoute(this.routes[this.selectedIdx])
       .then(() => this.renderHazards())
@@ -702,8 +740,7 @@ const RouteModule = {
     this.selectedIdx = i;
     this.drawRoutes(false);
     this.renderResults();
-    this.renderFuelPlan(true);
-    this.computeFuelPlan(this.routes[i]).then(() => this.renderFuelPlan(false)).catch(() => this.renderFuelPlan(false, true));
+    this.loadFuelPlan(this.routes[i]);
     HazardModule.scanRoute(this.routes[i]).then(() => this.renderHazards()).catch(() => this.renderHazards(true));
     document.getElementById('weatherSection').innerHTML = this.weatherPromptHtml();
     this.bindWeatherButton();
@@ -837,10 +874,7 @@ const RouteModule = {
     if (failed || !this.fuelPlan) {
       el.innerHTML = head + `<div class="err-box">Couldn't reach the map data server for fuel stops. <button type="button" class="btn-secondary" id="fuelRetry">Retry</button></div>`;
       const b = document.getElementById('fuelRetry');
-      if (b) b.addEventListener('click', () => {
-        this.renderFuelPlan(true);
-        this.computeFuelPlan(this.routes[this.selectedIdx]).then(() => this.renderFuelPlan(false)).catch(() => this.renderFuelPlan(false, true));
-      });
+      if (b) b.addEventListener('click', () => this.loadFuelPlan(this.routes[this.selectedIdx]));
       return;
     }
 
@@ -886,11 +920,7 @@ const RouteModule = {
       btn.addEventListener('click', () => this.showFuelStopOptions(+btn.dataset.stop));
     });
     const retry2 = document.getElementById('fuelRetry2');
-    if (retry2) retry2.addEventListener('click', () => {
-      this.renderFuelPlan(true);
-      this.computeFuelPlan(this.routes[this.selectedIdx])
-        .then(() => this.renderFuelPlan(false)).catch(() => this.renderFuelPlan(false, true));
-    });
+    if (retry2) retry2.addEventListener('click', () => this.loadFuelPlan(this.routes[this.selectedIdx]));
   },
 
   showFuelStopOptions(i) {
