@@ -2445,6 +2445,8 @@ a.poi-btn:visited, a.poi-btn:hover { color: var(--color-text); text-decoration: 
 .trip-badge-easy { background: var(--color-success-bg); color: var(--color-success); }
 .trip-badge-moderate { background: rgba(245, 166, 35, 0.16); color: var(--color-warning); }
 .trip-badge-hard, .trip-badge-expert { background: var(--color-error-bg); color: var(--color-error); }
+.trip-card-alert { font-size: var(--text-sm); color: var(--color-text); background: var(--color-error-bg); border: 1px solid var(--color-error); border-radius: var(--radius-sm); padding: var(--space-3); margin-top: var(--space-3); line-height: 1.5; }
+.trip-card-alert a { color: inherit; text-decoration: underline; }
 .trip-card-desc { font-size: var(--text-sm); color: var(--color-text); line-height: 1.55; margin-top: var(--space-3); }
 .trip-card-season { font-size: var(--text-xs); color: var(--color-text-muted); margin-top: var(--space-2); }
 .trip-card-season strong { color: var(--color-text); }

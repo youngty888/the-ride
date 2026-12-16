@@ -57,7 +57,13 @@
     "bestSeason": "April-November; fall color in October",
     "from": { "name": "Sedona, AZ", "lat": 34.8697, "lon": -111.761 },
     "to": { "name": "Flagstaff, AZ", "lat": 35.1983, "lon": -111.6513 },
-    "tags": ["scenic", "switchbacks"]
+    "tags": ["scenic", "switchbacks"],
+    "alert": {
+      "text": "Road closed: flood damage has SR 89A shut at the switchbacks (about milepost 387 to 390), with no reopening date. You can't ride through to Flagstaff. Use SR 179 and I-17.",
+      "url": "https://azdot.gov/news/adot-crews-reopen-another-five-miles-sr-89a-oak-creek-canyon",
+      "source": "ADOT",
+      "checked": "Dec 14, 2026"
+    }
   },
   {
     "id": "seed-oatman",
