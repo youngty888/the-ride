@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-08",
+  "updated": "2026-12-12",
   "note": "Only confirmed events go here. Each needs a source link. Past events hide themselves.",
   "events": [
     {
@@ -67,12 +67,44 @@
       "source": "https://www.tucsonharley.com/event/53487/sip-and-shop"
     },
     {
+      "id": "gear-shifters-bike-night-2026-12",
+      "title": "Gear Shifters Bike Night - TONIGHT Sat Dec 12, meet 5:15pm",
+      "detail": "Sportbike Riders of Tucson. Meet at 7-Eleven, 7910 E Golf Links Rd; kickstands up 5:45. One-time date change: check the comments on Meetup before you go.",
+      "start": "2026-12-12",
+      "end": "2026-12-12",
+      "source": "https://www.meetup.com/sportbike-riders-of-tucson/"
+    },
+    {
       "id": "red-sleigh-toy-run-2026",
       "title": "Red Sleigh Toy Run - Sat Dec 19, 8am",
       "detail": "20th annual Christmas toy run. Starts at American Legion #36, 5845 E 22nd St, Tucson.",
       "start": "2026-12-15",
       "end": "2026-12-19",
       "source": "https://www.redsleightoyrun.com/"
+    },
+    {
+      "id": "florence-ride-2026-12",
+      "title": "Florence group ride - Sat Dec 19, meet 9:30am",
+      "detail": "Sportbike Riders of Tucson. Meet at QT, 68 W River Rd (River and Stone); kickstands up 10.",
+      "start": "2026-12-15",
+      "end": "2026-12-19",
+      "source": "https://www.meetup.com/sportbike-riders-of-tucson/"
+    },
+    {
+      "id": "gear-shifters-bike-night-2027-01",
+      "title": "Gear Shifters Bike Night - Sat Jan 9, 5:15pm",
+      "detail": "Sportbike Riders of Tucson. 7910 E Golf Links Rd, Tucson. Check Meetup for changes.",
+      "start": "2027-01-05",
+      "end": "2027-01-09",
+      "source": "https://www.meetup.com/sportbike-riders-of-tucson/"
+    },
+    {
+      "id": "cycle-gear-bike-night-2027-01",
+      "title": "Cycle Gear Bike Night - Tue Jan 12, 5pm",
+      "detail": "Tucson riders meet-up at Cycle Gear, 5385 E Broadway.",
+      "start": "2027-01-08",
+      "end": "2027-01-12",
+      "source": "https://www.meetup.com/sportbike-riders-of-tucson/"
     },
     {
       "id": "tucson-gem-show-2027",
