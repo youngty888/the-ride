@@ -35,6 +35,7 @@ const RouteModule = {
   layers: [],
   markers: [],
   fuelPlan: null,
+  fuelRun: 0,          // only the newest fuel lookup may show its answer
   loadedRouteId: null,
 
   MAX_VIA: 5,
@@ -340,6 +341,20 @@ const RouteModule = {
     };
   },
 
+  /* Look up fuel for a route and show it. Station lookups are slow: if the rider
+     switched or rebuilt the route meanwhile, the old answer is dropped. */
+  async loadFuelPlan(route) {
+    const run = ++this.fuelRun;
+    this.fuelPlan = null;
+    this.renderFuelPlan(true);
+    let plan = null;
+    try { plan = await this.computeFuelPlan(route); } catch (e) { /* shown as failed */ }
+    if (run !== this.fuelRun) return;
+    this.fuelPlan = plan;
+    this.renderFuelPlan(false, !plan);
+    App.updateRouteBar();   // the fuel stop count on the map bar
+  },
+
   /* Walk the polyline accumulating distance; at each multiple of the effective
      range take that coordinate as a target fuel point, then look for real
      stations near it. Warn loudly where no station exists inside range. */
@@ -385,8 +400,7 @@ const RouteModule = {
       }
     }
 
-    this.fuelPlan = { eff, total, stops, gaps, errors, targets: targets.length };
-    return this.fuelPlan;
+    return { eff, total, stops, gaps, errors, targets: targets.length };
   },
 
   /* ================= Drawing ================= */
@@ -582,7 +596,10 @@ const RouteModule = {
       document.getElementById('planFromResults').innerHTML =
         '<div class="geo-hint">RIDE starts routes from your current location automatically.</div>';
     }
+    const waiting = input.value;
     MapModule.requestOneFix((found) => {
+      // The rider typed a start, or loaded a route, while we waited: leave it alone.
+      if (input.value !== waiting) return;
       if (found) this.useGpsAsOrigin(true);
       else {
         input.value = '';
@@ -641,7 +658,10 @@ const RouteModule = {
     // builds the route, rather than using where the planner happened to open.
     if (this.originFollowsLocation !== false) {
       const loc = MapModule.currentLocation;
-      if (loc) this.from = { name: 'Current location', lat: loc.lat, lon: loc.lon };
+      if (loc) {
+        this.from = { name: 'Current location', lat: loc.lat, lon: loc.lon };
+        document.getElementById('planFrom').value = 'Current location';
+      }
     }
     if (!this.from) {
       this.status('Set a starting point. Tap <strong>Use My Location</strong> or type an address.', 'plan-status-error');
@@ -679,10 +699,7 @@ const RouteModule = {
     if (results) results.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     // Fuel plan and hazards are cheap-ish; weather is opt-in per tap.
-    this.renderFuelPlan(true);
-    this.computeFuelPlan(this.routes[this.selectedIdx])
-      .then(() => this.renderFuelPlan(false))
-      .catch(() => this.renderFuelPlan(false, true));
+    this.loadFuelPlan(this.routes[this.selectedIdx]);
 
     HazardModule.scanRoute(this.routes[this.selectedIdx])
       .then(() => this.renderHazards())
@@ -696,8 +713,7 @@ const RouteModule = {
     this.selectedIdx = i;
     this.drawRoutes(false);
     this.renderResults();
-    this.renderFuelPlan(true);
-    this.computeFuelPlan(this.routes[i]).then(() => this.renderFuelPlan(false)).catch(() => this.renderFuelPlan(false, true));
+    this.loadFuelPlan(this.routes[i]);
     HazardModule.scanRoute(this.routes[i]).then(() => this.renderHazards()).catch(() => this.renderHazards(true));
     document.getElementById('weatherSection').innerHTML = this.weatherPromptHtml();
     this.bindWeatherButton();
@@ -831,10 +847,7 @@ const RouteModule = {
     if (failed || !this.fuelPlan) {
       el.innerHTML = head + `<div class="err-box">Couldn't reach the map data server for fuel stops. <button type="button" class="btn-secondary" id="fuelRetry">Retry</button></div>`;
       const b = document.getElementById('fuelRetry');
-      if (b) b.addEventListener('click', () => {
-        this.renderFuelPlan(true);
-        this.computeFuelPlan(this.routes[this.selectedIdx]).then(() => this.renderFuelPlan(false)).catch(() => this.renderFuelPlan(false, true));
-      });
+      if (b) b.addEventListener('click', () => this.loadFuelPlan(this.routes[this.selectedIdx]));
       return;
     }
 
@@ -880,11 +893,7 @@ const RouteModule = {
       btn.addEventListener('click', () => this.showFuelStopOptions(+btn.dataset.stop));
     });
     const retry2 = document.getElementById('fuelRetry2');
-    if (retry2) retry2.addEventListener('click', () => {
-      this.renderFuelPlan(true);
-      this.computeFuelPlan(this.routes[this.selectedIdx])
-        .then(() => this.renderFuelPlan(false)).catch(() => this.renderFuelPlan(false, true));
-    });
+    if (retry2) retry2.addEventListener('click', () => this.loadFuelPlan(this.routes[this.selectedIdx]));
   },
 
   showFuelStopOptions(i) {
@@ -957,11 +966,14 @@ const RouteModule = {
   saveCurrent() {
     if (!this.routes.length) return;
     const sel = this.routes[this.selectedIdx];
+    // Saving a loaded route again updates it: keep its name, notes and ratings. If it
+    // was deleted meanwhile, save a new one (a deleted id would never sync).
+    const old = this.loadedRouteId ? Storage.getRoute(this.loadedRouteId) : null;
     const name = prompt('Name this route:',
-      `${this.from.name.split(',')[0]} → ${this.to.name.split(',')[0]}`);
+      old ? old.name : `${this.from.name.split(',')[0]} → ${this.to.name.split(',')[0]}`);
     if (!name) return;
     const route = {
-      id: this.loadedRouteId || Storage.genId(),
+      id: old ? old.id : Storage.genId(),
       name,
       from: this.from,
       to: this.to,
@@ -970,11 +982,11 @@ const RouteModule = {
       distanceMi: sel.distanceMi,
       durationSec: sel.durationSec,
       departAt: this.departAt.toISOString(),
-      createdAt: Date.now(),
-      notes: '',
-      rating: 0,
-      ratingCount: 0,
-      comments: [],
+      createdAt: (old && old.createdAt) || Date.now(),
+      notes: (old && old.notes) || '',
+      rating: (old && old.rating) || 0,
+      ratingCount: (old && old.ratingCount) || 0,
+      comments: (old && old.comments) || [],
     };
     if (Storage.saveRoute(route) === false) {
       this.status('Route not saved: this device is out of storage space.', 'plan-status-error');
@@ -1028,6 +1040,9 @@ const RouteModule = {
     const r = Storage.getRoute(id);
     if (!r) return;
     this.from = r.from; this.to = r.to; this.via = r.waypoints || [];
+    // A start the rider typed or picked stays. A route saved from GPS still starts
+    // from wherever the rider is now.
+    this.originFollowsLocation = ['Current location', 'My location'].includes(r.from.name);
     this.departPicked = false;
     this.departAt = new Date();
 

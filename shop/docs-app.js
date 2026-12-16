@@ -65,6 +65,21 @@
     return node;
   }
 
+  // The server hands back at most 1,000 rows per request, so read in pages until a
+  // short page comes back. Without this, older documents, jobs, bikes and late-alphabet
+  // customers drop out of the library once a list passes 1,000.
+  const PAGE = 1000;
+  async function selectAll(table, query) {
+    const out = [];
+    for (let i = 0; i < 100; i++) {
+      const rows = await ShApi.select(table, `${query}&limit=${PAGE}&offset=${out.length}`);
+      if (!Array.isArray(rows)) break;
+      out.push(...rows);
+      if (rows.length < PAGE) break;
+    }
+    return out;
+  }
+
   const App = {
     docs: [], jobs: [], plans: null, customers: [], bikes: [], staff: [], me: null, cur: null, pendingFile: null, busy: false, dirty: false,
 
@@ -148,16 +163,16 @@
     async refresh() {
       try {
         const [docs, jobs, customers, bikes] = await Promise.all([
-          ShApi.select('shop_documents', 'select=*&order=doc_date.desc'),
-          ShApi.select('shop_jobs', 'select=id,estimate_number,invoice_number,customer_id,bike_id,status,payment_status,job_date,total_amount,work_description&order=job_date.desc'),
-          ShApi.select('shop_customers', 'select=id,name,phone,email,address&order=name.asc'),
-          ShApi.select('shop_bikes', 'select=id,customer_id,vin,make,model,year,mileage'),
+          selectAll('shop_documents', 'select=*&order=doc_date.desc,id.asc'),
+          selectAll('shop_jobs', 'select=id,estimate_number,invoice_number,customer_id,bike_id,status,payment_status,job_date,total_amount,work_description&order=job_date.desc,id.asc'),
+          selectAll('shop_customers', 'select=id,name,phone,email,address&order=name.asc,id.asc'),
+          selectAll('shop_bikes', 'select=id,customer_id,vin,make,model,year,mileage&order=id.asc'),
         ]);
         const day = v => (v ? String(v).slice(0, 10) : v);       // dates as YYYY-MM-DD
         docs.forEach(d => { d.doc_date = day(d.doc_date); }); jobs.forEach(j => { j.job_date = day(j.job_date); });
         this.docs = docs; this.jobs = jobs; this.customers = customers; this.bikes = bikes;
         // Payment plans live in their own table (shop-009). If that is not on the server yet, skip them.
-        try { this.plans = (await ShApi.select('shop_payment_plans', 'select=id,customer_id,bike_id,item,sale_date,sale_price,status&order=sale_date.desc')).map(p => ({ ...p, sale_date: day(p.sale_date) })); }
+        try { this.plans = (await selectAll('shop_payment_plans', 'select=id,customer_id,bike_id,item,sale_date,sale_price,status&order=sale_date.desc,id.asc')).map(p => ({ ...p, sale_date: day(p.sale_date) })); }
         catch { this.plans = null; }
         try { this.staff = await ShApi.select('shop_staff', 'select=user_id,display_name,active&order=display_name.asc'); } catch { this.staff = []; }
         try { this.me = await ShApi.rpc('shop_me', {}); } catch { this.me = null; }
