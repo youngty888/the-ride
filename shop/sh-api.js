@@ -74,6 +74,19 @@
       const s = await session();
       return raw(`/rest/v1/${table}?${query}`, { token: s.access_token });
     },
+    // The server returns at most 1,000 rows per request. Read in pages until a short
+    // page comes back so nothing past the first 1,000 silently goes missing.
+    // `query` should include a stable order (add ",id.asc") so pages don't overlap.
+    async selectAll(table, query = '') {
+      const PAGE = 1000, out = [];
+      for (let i = 0; i < 100; i++) {
+        const rows = await Api.select(table, `${query}&limit=${PAGE}&offset=${out.length}`);
+        if (!Array.isArray(rows)) break;
+        out.push(...rows);
+        if (rows.length < PAGE) break;
+      }
+      return out;
+    },
     async rpc(fn, args = {}) {
       const s = await session();
       return raw(`/rest/v1/rpc/${fn}`, { method: 'POST', body: args, token: s.access_token });
