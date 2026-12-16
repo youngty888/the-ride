@@ -1375,6 +1375,17 @@ const App = {
     this.renderBlog();
   },
 
+  // Posts and their photos stay on this phone, so this is how a rider frees the space.
+  deletePost(postId) {
+    const post = Storage.getPosts().find(p => p.id === postId);
+    if (!post || !confirm(`Delete "${post.title}"? This cannot be undone.`)) return;
+    if (Storage.deletePost(postId) === false) {
+      this.toast('Post not deleted. This device would not save the change.');
+      return;
+    }
+    this.renderBlog();
+  },
+
   addComment(postId) {
     const comment = prompt('Add a comment:');
     if (!comment) return;
@@ -1450,6 +1461,7 @@ const App = {
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
               <span>${(post.comments || []).length}</span>
             </button>
+            <button type="button" class="social-action delete-btn" data-post-id="${post.id}" aria-label="Delete post ${this.escapeHtml(post.title)}">Delete</button>
           </div>
           ${(post.comments || []).length > 0 ? `
             <div class="social-comments">
@@ -1469,6 +1481,10 @@ const App = {
     // Like buttons
     listEl.querySelectorAll('.like-btn').forEach(btn => {
       btn.addEventListener('click', () => this.toggleLike(btn.dataset.postId));
+    });
+
+    listEl.querySelectorAll('.delete-btn').forEach(btn => {
+      btn.addEventListener('click', () => this.deletePost(btn.dataset.postId));
     });
 
     // Comment buttons

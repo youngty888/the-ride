@@ -1065,6 +1065,10 @@ a {
   font-size: 20px;
 }
 
+.social-action.delete-btn {
+  margin-left: auto;
+}
+
 .social-action.liked {
   color: var(--color-error);
 }
