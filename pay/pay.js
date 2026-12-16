@@ -112,7 +112,12 @@
     e.preventDefault(); msg('');
     const btn = e.submitter || e.target.querySelector('button'); btn.disabled = true;
     try { await ShApi.signIn($('myEmail').value.trim(), $('myPassword').value); $('myPassword').value = ''; await load(); }
-    catch (err) { msg(err.status === 400 ? 'That email and password did not match.' : (err.message || 'Sign in failed.'), true); }
+    catch (err) {
+      // No answer at all: the browser's own words ("Failed to fetch") mean nothing to a buyer.
+      msg(err.status === 400 ? 'That email and password did not match.'
+        : err.status === undefined ? 'Could not reach the shop. Check your signal and try again.'
+        : (err.message || 'Sign in failed.'), true);
+    }
     finally { btn.disabled = false; }
   });
   $('myRetry').addEventListener('click', () => load());
