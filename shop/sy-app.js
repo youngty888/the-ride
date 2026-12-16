@@ -109,6 +109,20 @@
   }
 
   // ---------- shop data ----------
+  // The server hands back at most 1,000 rows per request, so read in pages until a
+  // short page comes back. Jobs and the status log are listed oldest first, so
+  // without this the newest ones drop off the board and the numbers.
+  const PAGE = 1000;
+  async function selectAll(table, query) {
+    const out = [];
+    for (let i = 0; i < 100; i++) {
+      const rows = await ShApi.select(table, `${query}&limit=${PAGE}&offset=${out.length}`);
+      if (!Array.isArray(rows)) break;
+      out.push(...rows);
+      if (rows.length < PAGE) break;
+    }
+    return out;
+  }
   const msg = (text, bad) => { const m = $('syMsg'); m.textContent = text; m.hidden = !text; m.classList.toggle('sh-msg-error', !!bad); };
 
   async function loadShop() {
@@ -131,11 +145,11 @@
     try {
       const weekAgoTs = new Date(Date.now() - 7 * 86400000).toISOString();
       const [jobs, customers, bikes, parts, audit, staff, signs, logins] = await Promise.all([
-        ShApi.select('shop_jobs', 'select=id,invoice_number,estimate_number,customer_id,bike_id,status,payment_status,job_date,total_amount,work_description,notes,customer_notes&order=job_date.asc'),
-        ShApi.select('shop_customers', 'select=id,name,phone'),
-        ShApi.select('shop_bikes', 'select=id,vin,make,model,year,mileage'),
+        selectAll('shop_jobs', 'select=id,invoice_number,estimate_number,customer_id,bike_id,status,payment_status,job_date,total_amount,work_description,notes,customer_notes&order=job_date.asc,id.asc'),
+        selectAll('shop_customers', 'select=id,name,phone&order=id.asc'),
+        selectAll('shop_bikes', 'select=id,vin,make,model,year,mileage&order=id.asc'),
         ShApi.select('shop_part_orders', 'select=*&received=eq.false&order=date_ordered.asc').catch(() => null),
-        ShApi.select('shop_audit_log', 'select=row_id,actor,changed_at,detail&table_name=eq.shop_jobs&action=eq.status&order=changed_at.asc').catch(() => []),
+        selectAll('shop_audit_log', 'select=row_id,actor,changed_at,detail&table_name=eq.shop_jobs&action=eq.status&order=changed_at.asc,id.asc').catch(() => []),
         ShApi.select('shop_staff', 'select=user_id,display_name').catch(() => []),
         ShApi.select('shop_labor_signoffs', `select=job_id,tech_id,hours,disputed&signed_at=gte.${encodeURIComponent(weekAgoTs)}`).catch(() => null),
         ShApi.select('shop_staff_logins', `select=user_id&logged_at=gte.${encodeURIComponent(weekAgoTs)}`).catch(() => null),

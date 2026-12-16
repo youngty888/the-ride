@@ -12,7 +12,7 @@
     me: null, names: {}, staff: [], roles: [], systems: [], families: [], catMeas: [],
     items: [], media: {}, fitments: {}, tab: 'mine', queue: 'fitment_review',
     filter: { q: '', status: '', worker: '' }, sort: { key: 'updated_at', dir: -1 },
-    ed: null, uploads: [], lastActivity: Date.now(), importRows: null,
+    ed: null, held: null, uploads: [], lastActivity: Date.now(), importRows: null,
   };
 
   const STATUS = {
@@ -633,13 +633,17 @@
   }
   function locationCard() {
     const ed = S.ed, can = has('intake') || has('fulfillment');
-    const input = h('input', { type: 'text', placeholder: 'Scan bin label or type WH1-R03-S02-B07', autocapitalize: 'characters',
+    // Typed text lives on the editor so a redraw (e.g. a photo finishing) doesn't wipe it.
+    const loc = ed.locDraft || (ed.locDraft = { code: '', reason: '' });
+    const input = h('input', { type: 'text', placeholder: 'Scan bin label or type WH1-R03-S02-B07', autocapitalize: 'characters', value: loc.code,
+      oninput: e => { loc.code = e.target.value; },
       onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); move(); } } });
-    const reason = h('input', { type: 'text', placeholder: 'Reason (optional)' });
+    const reason = h('input', { type: 'text', placeholder: 'Reason (optional)', value: loc.reason, oninput: e => { loc.reason = e.target.value; } });
     async function move() {
       try {
         const code = await ensureLocation(input.value);
         const r = await A.rpc('wh_move_item', { p_item: ed.item.id, p_to_code: code, p_reason: reason.value || null });
+        if (ed.locDraft === loc) ed.locDraft = null;
         applyItem(r.item); flash(`${ed.item.sku} is at ${code}.`); renderEditor(true); loadEditorExtras();
       } catch (e) { err(e); }
     }
@@ -651,13 +655,17 @@
   function priceCard(editable) {
     const ed = S.ed;
     const fin = ed.fin || {};
-    const cost = h('input', { type: 'number', step: 'any', value: fin.cost ?? '' }), cons = h('input', { type: 'text', value: fin.consignor ?? '' }),
-      min = h('input', { type: 'number', step: 'any', value: fin.min_approved_price ?? '' });
+    // Unsaved typing is kept on the editor so a redraw doesn't put the old numbers back.
+    const d = ed.finDraft || {};
+    const keep = k => e => { ed.finDraft = { ...ed.finDraft, [k]: e.target.value }; };
+    const cost = h('input', { type: 'number', step: 'any', value: d.cost ?? fin.cost ?? '', oninput: keep('cost') }),
+      cons = h('input', { type: 'text', value: d.cons ?? fin.consignor ?? '', oninput: keep('cons') }),
+      min = h('input', { type: 'number', step: 'any', value: d.min ?? fin.min_approved_price ?? '', oninput: keep('min') });
     return h('div', { class: 'card' }, h('h3', {}, 'Price'), h('div', { class: 'fields' }, fieldEl('asking_price', !editable)),
       has('listing_approver') ? [h('p', { class: 'hint' }, 'Private: only approvers and owners can see these.'),
         h('div', { class: 'fields' }, h('label', { class: 'field' }, 'Cost ($)', cost), h('label', { class: 'field' }, 'Consignor', cons), h('label', { class: 'field' }, 'Minimum approved price ($)', min)),
         h('button', { class: 'btn small', onclick: async () => {
-          try { await A.rpc('wh_set_financials', { p_item: ed.item.id, p_cost: cost.value === '' ? null : +cost.value, p_consignor: cons.value, p_min_price: min.value === '' ? null : +min.value }); flash('Saved.'); loadEditorExtras(); } catch (e) { err(e); }
+          try { await A.rpc('wh_set_financials', { p_item: ed.item.id, p_cost: cost.value === '' ? null : +cost.value, p_consignor: cons.value, p_min_price: min.value === '' ? null : +min.value }); ed.finDraft = null; flash('Saved.'); loadEditorExtras(); } catch (e) { err(e); }
         } }, 'Save private pricing'),
         h('div', { class: 'fields' }, fieldEl('shopify_product_id', !has('listing_approver') || !editable), fieldEl('ebay_item_id', !has('listing_approver') || !editable))] : null);
   }
@@ -904,12 +912,27 @@
     ['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, () => { S.lastActivity = Date.now(); }, { passive: true }));
     setInterval(async () => {
       if (!S.me) return;
-      if (Date.now() - S.lastActivity > 30 * 60 * 1000) { await flushSave().catch(() => {}); await signOut(); flash('Signed out after 30 minutes without activity.'); return; }
+      if (Date.now() - S.lastActivity > 30 * 60 * 1000) { await idleSignOut(); return; }
       if (document.visibilityState === 'visible' && !S.ed && !$dialog.open && S.tab !== 'import') {
         try { await loadItems(); const f = document.activeElement; if (!f || f === document.body) render(); } catch { /* next time */ }
       }
     }, 60000);
-    addEventListener('beforeunload', e => { if (S.ed && (unsaved(S.ed) || S.uploads.some(u => u.status !== 'done'))) { e.preventDefault(); e.returnValue = ''; } });
+    addEventListener('beforeunload', e => { if (S.held || (S.ed && (unsaved(S.ed) || S.uploads.some(u => u.status !== 'done')))) { e.preventDefault(); e.returnValue = ''; } });
+  }
+  // Still signs out when idle. Changes that could not be saved stay in this page's memory
+  // (not on disk) and come back only if the same person signs in again.
+  async function idleSignOut() {
+    await flushSave().catch(() => {});
+    if (unsaved(S.ed)) S.held = { userId: S.me.user_id, ed: S.ed };
+    clearTimeout(saveTimer);
+    await signOut();
+    flash('Signed out after 30 minutes without activity.' + (S.held ? ' Some changes were not saved. Keep this page open and sign in again to get them back.' : ''), S.held ? 'err' : 'ok', S.held ? 15000 : undefined);
+  }
+  function restoreHeld() {
+    const held = S.held; S.held = null;
+    if (!held || held.userId !== S.me.user_id) return false;
+    S.ed = held.ed;
+    return true;
   }
   async function boot() {
     if (!A.readSession()?.access_token) return showSignIn();
@@ -919,7 +942,9 @@
       if (!S.me.staff) return showNoAccess();
       renderWho(); await loadRefs(); await loadItems();
       if (!has('intake') && isReviewer()) S.tab = 'queues';
+      const restored = restoreHeld();
       render(); startTimers();
+      if (restored) { flash('Your unsaved changes are back.'); loadEditorExtras(); if (Object.keys(S.ed.dirty).length) scheduleSave(); }
     } catch (e) {
       $app.replaceChildren(h('div', { class: 'signin' }, h('h2', {}, 'Warehouse unavailable'), h('p', {}, e.message),
         h('p', { class: 'hint' }, e.status === 404 ? 'The warehouse database has not been installed yet.' : ''), h('button', { class: 'btn', onclick: boot }, 'Try again'), h('button', { class: 'btn', onclick: signOut }, 'Sign out')));
