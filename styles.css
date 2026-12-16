@@ -618,7 +618,8 @@ a {
 }
 
 /* Sits under the number, away from Call, so it is not hit by mistake. */
-.contact-item .contact-remove {
+.contact-item .contact-remove,
+.service-record .record-remove {
   min-height: 44px;
   padding: 0;
   background: none;
@@ -628,6 +629,10 @@ a {
   font-size: var(--text-sm);
   text-decoration: underline;
   cursor: pointer;
+}
+
+.service-record .record-remove {
+  margin-left: var(--space-3);
 }
 
 .contact-item .contact-call {
