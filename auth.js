@@ -137,7 +137,12 @@
     history.replaceState(null, '', `${location.pathname}?mode=invite`);
   }
 
-  const mode = new URLSearchParams(location.search).get('mode');
+  const query = new URLSearchParams(location.search);
+  // A used or expired email link comes back with an error instead of a sign-in.
+  // Offer a new link; the password form would act on whoever is signed in here.
+  const linkFailed = ['error', 'error_code'].some(key => hash.get(key) || query.get(key));
+  const mode = linkFailed ? 'recovery' : query.get('mode');
   show(['signup', 'invite', 'recovery'].includes(mode) ? mode : 'login');
+  if (linkFailed) message('That email link has expired or was already used. Enter your email to get a new one.', true);
   signOut.hidden = !readSession()?.access_token;
 })();
