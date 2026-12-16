@@ -23,12 +23,23 @@
     return a.all_day ? day : `${day} ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
   };
 
+  // Ask the server only for appointments that could show in the next 7 days, so old
+  // ones never push new ones past the server's row limit (1,000 by default).
+  // Kept: anything starting from 2 days ago to 8 days out, or still running (ends later).
+  function apptQuery(now) {
+    const iso = ms => `"${new Date(ms).toISOString()}"`;
+    const or = `(starts_at.gte.${iso(now - 2 * 86400000)},ends_at.gte.${iso(now - 3600000)})`;
+    return 'select=id,title,starts_at,ends_at,all_day,visibility,cancelled,owner_user_id'
+      + `&or=${encodeURIComponent(or)}&starts_at=lte.${encodeURIComponent(new Date(now + 8 * 86400000).toISOString())}`
+      + '&order=starts_at.asc';
+  }
+
   async function load(user) {
     $('shHome').hidden = false;
     const [me, hours, appts] = await Promise.all([
       ShApi.rpc('shop_me', {}).catch(() => null),
       ShApi.rpc('shop_my_hours', {}).catch(() => undefined),
-      ShApi.select('shop_appointments', 'select=id,title,starts_at,ends_at,all_day,visibility,cancelled,owner_user_id&order=starts_at.asc').catch(() => null),
+      ShApi.select('shop_appointments', apptQuery(Date.now())).catch(() => null),
     ]);
     const name = me?.name || (user?.email || '').split('@')[0];
     $('hmHi').textContent = name ? `Hi, ${name}` : 'Shop home';
