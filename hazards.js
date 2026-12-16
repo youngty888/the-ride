@@ -154,6 +154,8 @@ const HazardModule = {
         added = true;
       });
     }
+    // The rider may have switched the layer off, or zoomed out, while a state file was downloading.
+    if (!this.visible || MapModule.map.getZoom() < 9) return;
     if (added || this.pointsLayer.getLayers().length) this.pointsLayer.addTo(MapModule.map);
   },
 
