@@ -874,13 +874,14 @@ const App = {
       <h3 class="section-title">Service Records</h3>
       <div id="serviceRecordsList">
         ${bike.serviceRecords && bike.serviceRecords.length > 0
-          ? bike.serviceRecords.map((r) => `
+          ? bike.serviceRecords.map((r, i) => `
               <div class="service-record">
                 <div class="service-record-info">
                   <div class="service-record-type">${this.escapeHtml(r.type)}</div>
                   <div class="service-record-date">${r.date} · ${r.miles.toLocaleString()} mi${r.cost ? ' · $' + r.cost : ''}</div>
                   ${r.notes ? `<div style="font-size:var(--text-xs);color:var(--color-text-muted);margin-top:4px;">${this.escapeHtml(r.notes)}</div>` : ''}
                 </div>
+                <button type="button" class="record-remove" data-index="${i}" aria-label="Remove ${this.escapeHtml(r.type)} at ${r.miles.toLocaleString()} miles">Remove</button>
               </div>
             `).join('')
           : '<p class="empty-state">No service records yet.</p>'
@@ -902,6 +903,10 @@ const App = {
     `;
 
     this.showOverlay('overlay-bike-detail');
+
+    content.querySelectorAll('.record-remove').forEach((b) => {
+      b.addEventListener('click', () => this.removeServiceRecord(bikeId, Number(b.dataset.index)));
+    });
 
     // Service record
     document.getElementById('btnAddService').addEventListener('click', () => {
@@ -966,6 +971,19 @@ const App = {
       return;
     }
     this.showBikeDetail(bikeId); // Re-render
+  },
+
+  // A mistyped mileage would otherwise stay forever and throw off the reminders.
+  removeServiceRecord(bikeId, index) {
+    const bike = Storage.getBike(bikeId);
+    const record = bike?.serviceRecords?.[index];
+    if (!record || !confirm(`Remove ${record.type} at ${record.miles.toLocaleString()} miles?`)) return;
+    bike.serviceRecords.splice(index, 1);
+    if (Storage.saveBike(bike) === false) {
+      alert('Service record not removed: this device is out of storage space.');
+      return;
+    }
+    this.showBikeDetail(bikeId); // Re-render the list and reminders
   },
 
   // "12,500" or "12500 mi" -> 12500. Anything else -> null (never guess a mileage).

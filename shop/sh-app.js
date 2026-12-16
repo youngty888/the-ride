@@ -42,10 +42,42 @@
   const numText = v => { if (v === null || v === undefined || v === '') return ''; const n = Number(v); return Number.isInteger(n) ? String(n) : String(n); };
   // Work order numbers show as IV#1001. The database still stores the plain number.
   const wo = n => (n === null || n === undefined || n === '') ? 'IV#—' : `IV#${n}`;
+  // Every word typed must be somewhere on the job, in any order: "smith softail" finds it.
+  const matchesWords = (query, values) => {
+    const text = values.filter(v => v !== null && v !== undefined).join('\n').toLowerCase();
+    return String(query).toLowerCase().split(/\s+/).filter(Boolean).every(w => text.includes(w));
+  };
   // Adds hour amounts in hundredths so 1.1 + 2.2 prints 3.3 (not 3.3000000000000003).
   const sumHours = list => {
     const hundredths = list.reduce((n, h) => n + (ShCalc.parseScaled(h, 2) || 0n), 0n);
     return (Number(hundredths) / 100).toFixed(2).replace(/\.?0+$/, '');
+  };
+  // The editor shows one row per job name, with one hourly rate. Saved labor lines that
+  // share a name but not a rate (imported or old records) would be folded into one row and
+  // repriced at the shop rate, so each extra rate gets its own row: "Tune up (2)".
+  const splitMixedRates = items => {
+    const keyOf = d => String(d || '').trim().toLowerCase();
+    const taken = new Set((items || []).map(i => keyOf(i.description)));
+    const rows = new Map(); const renamed = [];
+    const out = (items || []).map(it => {
+      if (it.kind !== 'labor') return it;
+      const key = keyOf(it.description); const rate = String(ShCalc.parseScaled(it.unit_price, 2));
+      if (!rows.has(key)) rows.set(key, new Map());
+      const byRate = rows.get(key);
+      if (!byRate.has(rate)) {
+        const name = String(it.description || '').trim();
+        let label = name;
+        if (byRate.size) {
+          let n = 2;
+          while (taken.has(keyOf(`${name} (${n})`))) n++;
+          label = `${name} (${n})`; taken.add(keyOf(label));
+          if (!renamed.includes(name)) renamed.push(name);
+        }
+        byRate.set(rate, label);
+      }
+      return { ...it, description: byRate.get(rate) };
+    });
+    return { items: out, renamed };
   };
   const bikeLabel = b => b ? [b.year, b.make, b.model].filter(Boolean).join(' ') : '';
 
@@ -270,8 +302,7 @@
         else if (this.filter && j.status !== this.filter) return false;
         if (!q) return true;
         const c = this.customer(j.customer_id) || {}; const b = this.bike(j.bike_id) || {};
-        const hit = [c.name, c.phone, c.email, b.vin, bikeLabel(b), j.estimate_number, wo(j.estimate_number), j.invoice_number, j.work_description]
-          .some(v => v !== null && v !== undefined && String(v).toLowerCase().includes(q));
+        const hit = matchesWords(q, [c.name, c.phone, c.email, b.vin, bikeLabel(b), j.estimate_number, wo(j.estimate_number), j.invoice_number, j.work_description]);
         // A phone number matches however it was typed: 555-123-4567, (555) 123 4567, 5551234567.
         const qd = q.replace(/\D/g, '');
         return hit || (qd.length >= 3 && /^[\d\s().+-]+$/.test(q) && String(c.phone || '').replace(/\D/g, '').includes(qd));
@@ -800,10 +831,12 @@
       else if (job) { $('shBikePick').value = '__none'; this.fillBike(null); }
       else { $('shBikePick').value = ''; this.fillBike(null); }
 
-      for (const row of ShCalc.groupJobs(items)) this.addJob(row);
+      const split = splitMixedRates(items);
+      for (const row of ShCalc.groupJobs(split.items)) this.addJob(row);
       if (!items.length) this.addJob();
       this.recalc();
       this.show('shEditor');
+      if (split.renamed.length) this.message(`${split.renamed.join(', ')} had two labor rates, so it is on separate lines to keep the price.`);
       $('shSaveBtn').disabled = false; $('shSaveBtn').textContent = 'Save estimate';
     },
 
@@ -1048,9 +1081,14 @@
         items = await ShApi.select('shop_job_line_items', `select=kind,description,quantity,unit_price,sort_order&job_id=eq.${encodeURIComponent(jobId)}&order=sort_order.asc`);
       } catch (e) { if (!this.handleAuthError(e)) this.message(`Could not open the estimate: ${e.message}`, true); return; }
       let pays = [];
-      if (this.balances && job.status === 'complete') {
-        pays = await ShApi.select('shop_job_payments', `select=amount,paid_on,method,voided_at&job_id=eq.${encodeURIComponent(jobId)}&order=paid_on.asc`)
-          .then(r => r.filter(p => !p.voided_at)).catch(() => []);
+      if (this.balances) {
+        try {
+          pays = (await ShApi.select('shop_job_payments', `select=amount,paid_on,method,voided_at&job_id=eq.${encodeURIComponent(jobId)}&order=paid_on.asc`)).filter(p => !p.voided_at);
+        } catch (e) {
+          // Never hand a customer a copy that leaves out money they already paid.
+          if (this.handleAuthError(e)) return;
+          if (this.balances[jobId]?.has_payments) { this.message(`Could not load the payments, so the copy was not made. Try again. (${e.message})`, true); return; }
+        }
       }
       this.printJobId = jobId;
       $('shDoc').replaceChildren(...this.buildDoc(job, items, pays).filter(Boolean));
@@ -1100,8 +1138,8 @@
         el('table', { class: 'sh-doc-totals' }, el('tbody', {},
           el('tr', {}, el('td', { text: taxLabel }), el('td', { class: 'num', text: money(job.tax_amount) })),
           el('tr', { class: 'sh-doc-grand' }, el('td', { text: isInv ? 'Total' : 'Estimated total' }), el('td', { class: 'num', text: money(job.total_amount) })),
-          ...(isInv ? pays.map(p => el('tr', { class: 'sh-doc-paid' }, el('td', { text: `Paid ${fmtDate(p.paid_on)} (${PAY_METHOD[p.method] || p.method})` }), el('td', { class: 'num', text: `-${money(p.amount)}` }))) : []),
-          isInv && pays.length ? el('tr', { class: 'sh-doc-grand' }, el('td', { text: 'Balance due' }),
+          ...pays.map(p => el('tr', { class: 'sh-doc-paid' }, el('td', { text: `Paid ${fmtDate(p.paid_on)} (${PAY_METHOD[p.method] || p.method})` }), el('td', { class: 'num', text: `-${money(p.amount)}` }))),
+          pays.length ? el('tr', { class: 'sh-doc-grand' }, el('td', { text: 'Balance due' }),
             el('td', { class: 'num', text: ShCalc.money(ShCalc.centsOf(job.total_amount ?? 0) - pays.reduce((n, p) => n + ShCalc.centsOf(p.amount), 0n)) })) : null)),
         job.customer_notes ? el('div', { class: 'sh-doc-block' }, el('h3', { text: 'Notes' }), el('p', { class: 'sh-pre', text: job.customer_notes })) : null,
         s.estimate_terms ? el('div', { class: 'sh-doc-block sh-doc-terms' }, el('p', { class: 'sh-pre', text: s.estimate_terms })) : null,
@@ -1139,7 +1177,9 @@
       finally { this.busy = false; btn.disabled = false; }
     },
   };
+  App.matchesWords = matchesWords;
   App.sumHours = sumHours;
+  App.splitMixedRates = splitMixedRates;
   root.App = App;
   document.addEventListener('DOMContentLoaded', () => App.init());
 })(typeof window !== 'undefined' ? window : globalThis);
