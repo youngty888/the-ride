@@ -159,6 +159,20 @@
   }
 
   // ---------- booking ----------
+  // The first thing still missing, in page order: what to say and where to go.
+  // Same rules the database applies, so the rider hears it before anything is sent.
+  function missing(f, signed) {
+    const blank = k => !String(f[k].value || '').trim();
+    if (blank('customer_name')) return ['Fill in your name.', f.customer_name];
+    const digits = String(f.phone.value || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+    if (digits.length !== 10) return ['Enter a 10-digit phone number.', f.phone];
+    if (blank('pickup_address')) return ['Fill in where to pick it up.', f.pickup_address];
+    if (!f.to_shop.checked && blank('dropoff_address')) return ['Fill in where to take it, or check SIC Cycles.', f.dropoff_address];
+    if (!f.agree.checked) return ['Read and agree to the waiver to continue.', f.agree];
+    if (blank('waiver_name')) return ['Type your full name under the waiver.', f.waiver_name];
+    if (!signed) return ['Sign in the white box.', f.querySelector('canvas')];
+    return null;
+  }
   function quote() {
     const f = $('mtForm'); const z = f.zone.value; const toShop = f.to_shop.checked;
     $('mtDropWrap').hidden = toShop;
@@ -176,9 +190,8 @@
     f.addEventListener('submit', async e => {
       e.preventDefault();
       const fd = new FormData(f); const p = Object.fromEntries(fd);
-      for (const k of ['customer_name', 'phone', 'pickup_address']) if (!String(p[k] || '').trim()) { msg('Fill in your name, phone and where to pick it up.'); f[k].focus(); return; }
-      if (!f.agree.checked) { msg('Read and agree to the waiver to continue.'); return; }
-      if (sig.empty()) { msg('Sign in the white box.'); return; }
+      const need = missing(f, !sig.empty());
+      if (need) { const [text, el] = need; msg(text); el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); return; }
       if (!waiver) { msg('The waiver did not load. Call or text us: 520-999-5691.'); return; }
       p.to_shop = f.to_shop.checked; p.ride_along = f.ride_along.checked; p.agree = true;
       p.vehicle_runs = p.vehicle_runs === '' ? null : p.vehicle_runs === 'true';
