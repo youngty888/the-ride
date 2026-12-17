@@ -28,9 +28,7 @@ const STUB = `(() => {
   };
 })();`;
 
-test('typed private pricing and bin location survive a redraw', { skip: chromium ? false : 'needs playwright' }, async t => {
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+async function openPage(browser) {
   const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -41,6 +39,13 @@ test('typed private pricing and bin location survive a redraw', { skip: chromium
     const type = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' }[path.extname(file)];
     return route.fulfill({ contentType: type || 'application/octet-stream', body: fs.readFileSync(file) });
   });
+  return page;
+}
+
+test('typed private pricing and bin location survive a redraw', { skip: chromium ? false : 'needs playwright' }, async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await openPage(browser);
   await page.goto('http://wh.test/warehouse/');
   await page.locator('table.grid tbody tr').first().click();
   const cost = page.getByLabel('Cost ($)');
@@ -66,4 +71,17 @@ test('typed private pricing and bin location survive a redraw', { skip: chromium
   assert.equal(sent.p_consignor, 'New guy');
   assert.equal(sent.p_min_price, 20);
   await page.waitForFunction(() => [...document.querySelectorAll('label')].some(l => /Cost/.test(l.textContent) && l.querySelector('input').value === '10'));
+});
+
+test('Back warns about a typed price that was not saved', { skip: chromium ? false : 'needs playwright' }, async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await openPage(browser);
+  await page.goto('http://wh.test/warehouse/');
+  await page.locator('table.grid tbody tr').first().click();
+  await page.waitForFunction(() => [...document.querySelectorAll('label')].some(l => /Cost/.test(l.textContent) && l.querySelector('input').value === '10'));
+  await page.getByLabel('Cost ($)').fill('55');
+  await page.getByRole('button', { name: /Back/ }).click();
+  await page.getByText('Leave without saving?').waitFor();
+  assert.equal(await page.locator('.editor').count(), 1);
 });
