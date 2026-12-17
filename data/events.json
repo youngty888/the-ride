@@ -107,6 +107,86 @@
       "source": "https://www.meetup.com/sportbike-riders-of-tucson/"
     },
     {
+      "id": "old-bastards-bike-night-2026-12-18",
+      "title": "Old Bastards MC Bike Night - Fri Dec 18, 6-9pm",
+      "detail": "673 S Plumer Ave, Tucson. Club event: check with the club that it is open to the public before you go.",
+      "start": "2026-12-17",
+      "end": "2026-12-18",
+      "source": "https://azcmc.org/calendar/list/"
+    },
+    {
+      "id": "rollin-loco-open-house-2026-12-26",
+      "title": "Rollin Loco MC Open House - Sat Dec 26, 5-11pm",
+      "detail": "1602 S Park Ave, Tucson. Club event: check with the club that it is open to the public before you go.",
+      "start": "2026-12-25",
+      "end": "2026-12-26",
+      "source": "https://azcmc.org/calendar/list/"
+    },
+    {
+      "id": "sun-riders-thirsty-thursday-2026-12-31",
+      "title": "Sun Riders MC Thirsty Thursday - Thu Dec 31, 5pm",
+      "detail": "7251 S Cardinal Ave, Tucson. Club event: check with the club that it is open to the public before you go.",
+      "start": "2026-12-30",
+      "end": "2026-12-31",
+      "source": "https://azcmc.org/calendar/list/"
+    },
+    {
+      "id": "old-bastards-bike-night-2027-01-01",
+      "title": "Old Bastards MC Bike Night - Fri Jan 1, 6-9pm",
+      "detail": "673 S Plumer Ave, Tucson. Club event: check with the club that it is open to the public before you go.",
+      "start": "2026-12-31",
+      "end": "2027-01-01",
+      "source": "https://azcmc.org/calendar/list/"
+    },
+    {
+      "id": "rollin-loco-open-house-2027-01-09",
+      "title": "Rollin Loco MC Open House - Sat Jan 9, 5-11pm",
+      "detail": "1602 S Park Ave, Tucson. Club event: check with the club that it is open to the public before you go.",
+      "start": "2027-01-08",
+      "end": "2027-01-09",
+      "source": "https://azcmc.org/calendar/list/"
+    },
+    {
+      "id": "sun-riders-thirsty-thursday-2027-01-14",
+      "title": "Sun Riders MC Thirsty Thursday - Thu Jan 14, 5pm",
+      "detail": "7251 S Cardinal Ave, Tucson. Club event: check with the club that it is open to the public before you go.",
+      "start": "2027-01-13",
+      "end": "2027-01-14",
+      "source": "https://azcmc.org/calendar/list/"
+    },
+    {
+      "id": "old-bastards-bike-night-2027-01-15",
+      "title": "Old Bastards MC Bike Night - Fri Jan 15, 6-9pm",
+      "detail": "673 S Plumer Ave, Tucson. Club event: check with the club that it is open to the public before you go.",
+      "start": "2027-01-14",
+      "end": "2027-01-15",
+      "source": "https://azcmc.org/calendar/list/"
+    },
+    {
+      "id": "huns-open-house-2027-01-20",
+      "title": "Huns MC Open House - Wed Jan 20, 6pm",
+      "detail": "531 E Alturus St, Tucson. Club event: check with the club that it is open to the public before you go.",
+      "start": "2027-01-19",
+      "end": "2027-01-20",
+      "source": "https://azcmc.org/calendar/list/"
+    },
+    {
+      "id": "rollin-loco-open-house-2027-01-23",
+      "title": "Rollin Loco MC Open House - Sat Jan 23, 5-11pm",
+      "detail": "1602 S Park Ave, Tucson. Club event: check with the club that it is open to the public before you go.",
+      "start": "2027-01-22",
+      "end": "2027-01-23",
+      "source": "https://azcmc.org/calendar/list/"
+    },
+    {
+      "id": "sun-riders-thirsty-thursday-2027-01-28",
+      "title": "Sun Riders MC Thirsty Thursday - Thu Jan 28, 5pm",
+      "detail": "7251 S Cardinal Ave, Tucson. Club event: check with the club that it is open to the public before you go.",
+      "start": "2027-01-27",
+      "end": "2027-01-28",
+      "source": "https://azcmc.org/calendar/list/"
+    },
+    {
       "id": "tucson-gem-show-2027",
       "title": "Tucson Gem Show - Jan 27 to Feb 14, 2027",
       "detail": "Shows at many locations around Tucson. Expect extra traffic and busy parking near them.",
