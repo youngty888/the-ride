@@ -304,6 +304,8 @@ const HazardModule = {
       <p class="plan-section-note">Winter: chains or 4-wheel drive may be required because of snow. The Marshall Gulch picnic area, just past Summerhaven, has a seasonal gate closure December 15 to February 28 every year. <a href="https://www.fs.usda.gov/r03/coronado/recreation/marshall-gulch-picnic-area" target="_blank" rel="noopener">Forest Service page</a></p>`;
   },
 
+  // Plan a Ride no longer shows crash history (riders asked for live traffic;
+  // see traffic.js, which shows lemmonHtml). Kept for the map layer and tests.
   routeSectionHtml(failed) {
     return this.lemmonHtml(RouteModule.activeRoute()) + this.crashSectionHtml(failed);
   },
@@ -336,20 +338,6 @@ const HazardModule = {
       </div>
       ${hits.length > 12 ? `<p class="plan-section-note">+ ${hits.length - 12} more further along.</p>` : ''}
       ${attr}`;
-  },
-
-  bindRouteSection() {
-    const sec = document.getElementById('hazardSection');
-    if (!sec) return;
-    sec.querySelectorAll('.hz-row').forEach(btn => {
-      btn.addEventListener('click', () => this.showHotspotCard(this.routeHits[+btn.dataset.i]));
-    });
-    const retry = document.getElementById('hzRetry');
-    if (retry) retry.addEventListener('click', () => {
-      HazardModule.scanRoute(RouteModule.activeRoute())
-        .then(() => RouteModule.renderHazards())
-        .catch(() => RouteModule.renderHazards(true));
-    });
   },
 
   /* Heuristic used by the weather module. OSM/OSRM step names are the only

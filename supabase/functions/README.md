@@ -150,3 +150,33 @@ Install (once):
    `tow alert 1 on duty, 1 sent`. A 401 means the key in the URL does not match.
 
 Undo: delete both webhooks, remove the folder, restart the container.
+
+## traffic-events
+
+Plan a Ride shows live road closures, crashes and roadwork along a planned
+route in Arizona. The data comes from AZ511, ADOT's free traveler feed. This
+function holds the AZ511 key (so it is never in the public app), trims the
+answer and keeps it for 2 minutes so riders share one AZ511 call. AZ511 is free;
+no subscription. Until it is installed the app says live traffic is off.
+
+Install (once):
+
+1. Get a free AZ511 developer key: sign in at https://az511.com, open
+   https://az511.com/developers, and request a key (it shows under My Profile).
+2. Copy the folder `supabase/functions/traffic-events` to
+   `/root/supabase/docker/volumes/functions/traffic-events` on the server.
+3. On the server, add to `/root/supabase/docker/.env`:
+   ```
+   AZ511_KEY=<the key from step 1>
+   ```
+   and under `functions:` > `environment:` in `docker-compose.yml`:
+   ```
+   AZ511_KEY: ${AZ511_KEY}
+   ```
+4. Restart the functions container: `docker compose up -d functions`.
+5. Check: open
+   `https://api.ride.siccycles.com/functions/v1/traffic-events` with the anon
+   key as the `apikey` header (or just plan a ride in the app). It should list
+   events with `"configured":true`.
+
+Undo: remove the folder and the setting, restart the container.

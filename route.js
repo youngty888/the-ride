@@ -300,12 +300,14 @@ const RouteModule = {
 
   /* ================= Fuel planning (A2) ================= */
 
+  // The bike picked in Plan a Ride, else the one picked last time, else the first.
   selectedBike() {
     const bikes = Storage.getBikes();
     if (!bikes.length) return null;
     const sel = document.getElementById('planBike');
-    if (sel && sel.value) {
-      const b = bikes.find(x => x.id === sel.value);
+    const ids = [sel && sel.value, (Storage.getRideSettings ? Storage.getRideSettings() : {}).planBikeId];
+    for (const id of ids) {
+      const b = id && bikes.find(x => String(x.id) === String(id));
       if (b) return b;
     }
     return bikes[0];
@@ -355,39 +357,41 @@ const RouteModule = {
     App.updateRouteBar();   // the fuel stop count on the map bar
   },
 
-  /* Walk the polyline accumulating distance; at each multiple of the effective
-     range take that coordinate as a target fuel point, then look for real
-     stations near it. Warn loudly where no station exists inside range. */
+  /* One request gets every gas station along the route (PoiModule.fuelAlongRoute),
+     then stops are picked from the last fill-up forward, so each stop is inside the
+     range of the one before it. Where the corridor has nothing in range, a wider
+     search (out to 20 mi) runs at that spot, at most a few times. If the map server
+     can't be reached at all, the rider still gets the mileage marks. */
   async computeFuelPlan(route) {
     const eff = this.effectiveRange();
     const total = route.cum[route.cum.length - 1];
     const targets = [];
-    for (let m = eff.rangeMi; m < total - 5; m += eff.rangeMi) {
-      const p = Geo.pointAtMile(route.coords, route.cum, m);
-      targets.push({ targetMile: m, lat: p.lat, lon: p.lon });
+    for (let m = eff.rangeMi; m < total - 5; m += eff.rangeMi) targets.push(m);
+
+    let stations;
+    try {
+      stations = await PoiModule.fuelAlongRoute(route.coords, route.cum);
+    } catch (e) {
+      // Map data server down or busy. Keep the mileage math; say the names are missing.
+      const stops = targets.map(m => ({ targetMile: m, chosen: null, candidates: [], failed: true }));
+      return { eff, total, stops, gaps: [], errors: targets.slice(), targets: targets.length };
     }
 
-    const stops = [];
+    const { stops } = PoiModule.pickFuelStops(stations, total, eff.rangeMi);
     const errors = [];
-    for (const t of targets) {
+    let wider = 0;
+    for (const s of stops) {
+      if (s.chosen || wider >= 3) continue;
+      wider++;
+      const p = Geo.pointAtMile(route.coords, route.cum, s.targetMile);
       try {
-        const { candidates, searchRadiusMi } = await PoiModule.fuelNear(t.lat, t.lon, route.coords, route.cum);
-        stops.push({
-          targetMile: t.targetMile,
-          searchRadiusMi,
-          chosen: candidates[0] || null,
-          candidates: candidates.slice(0, 8),
-        });
-      } catch (e) {
-        // Overpass is down or rate-limited. The rider still gets the mileage
-        // math — we just can't name the station. Say which it is.
-        errors.push(t.targetMile);
-        stops.push({ targetMile: t.targetMile, chosen: null, candidates: [], failed: true });
-      }
+        const { candidates, searchRadiusMi } = await PoiModule.fuelNear(p.lat, p.lon, route.coords, route.cum);
+        s.searchRadiusMi = searchRadiusMi;
+        if (candidates.length) { s.chosen = candidates[0]; s.candidates = candidates.slice(0, 8); }
+      } catch (e) { /* the corridor answer stands; this stop stays unnamed */ }
     }
 
-    // Gap analysis: start → stop 1 → … → destination, using actual chosen
-    // stations' mileage along the route, not the ideal target mileage.
+    // Gaps between the stations actually chosen, start to finish.
     const marks = [0];
     stops.forEach(s => { if (s.chosen && s.chosen.routeMile != null) marks.push(s.chosen.routeMile); });
     marks.push(total);
@@ -395,12 +399,10 @@ const RouteModule = {
     const gaps = [];
     for (let i = 1; i < marks.length; i++) {
       const gap = marks[i] - marks[i - 1];
-      if (gap > eff.rangeMi + 0.5) {
-        gaps.push({ from: marks[i - 1], to: marks[i], gapMi: gap });
-      }
+      if (gap > eff.rangeMi + 0.5) gaps.push({ from: marks[i - 1], to: marks[i], gapMi: gap });
     }
 
-    return { eff, total, stops, gaps, errors, targets: targets.length };
+    return { eff, total, stops, gaps, errors, targets: targets.length, stations: stations.length };
   },
 
   /* ================= Drawing ================= */
@@ -461,6 +463,7 @@ const RouteModule = {
 
   openPanel(view = 'plan') {
     document.getElementById('overlay-plan').classList.add('active');
+    this.populateSelectors();
     this.showView(view);
     if (view === 'plan') this.useGpsAsOrigin(true);
     if (view === 'trips') this.renderTrips();
@@ -544,20 +547,55 @@ const RouteModule = {
       `Use ${v}% of tank before fueling — about ${Math.round(eff.rangeMi)} mi between stops`;
   },
 
+  /* The bike and pack lists. This used to run once, when the app opened, which is
+     before the rider's account copy of the garage arrives, and a bike added later
+     never showed up either. Now it runs every time Plan a Ride opens and whenever
+     the garage changes, and keeps the rider's last pick. */
   populateSelectors() {
     const bikeSel = document.getElementById('planBike');
-    const bikes = Storage.getBikes();
-    bikeSel.innerHTML = bikes.length
-      ? bikes.map(b => `<option value="${b.id}">${App.escapeHtml(b.nickname || (b.make + ' ' + b.model))} — ${b.tankRange || Math.round((b.tankSize || 0) * (b.mpg || 0)) || '?'} mi tank</option>`).join('')
-      : '<option value="">No bike on file — assuming 120 mi</option>';
-
     const packSel = document.getElementById('planPack');
-    const packs = Storage.getPacks();
-    packSel.innerHTML = '<option value="">Riding solo</option>' +
-      packs.map(p => `<option value="${p.id}">${App.escapeHtml(p.name)} — gas every ${p.gasInterval} mi</option>`).join('');
+    if (!bikeSel || !packSel || typeof Storage === 'undefined' || !Storage.getBikes) return;
+    const bikes = Storage.getBikes();
+    const want = this.selectedBike();
+    bikeSel.innerHTML = bikes.length
+      ? bikes.map(b => `<option value="${App.escapeHtml(String(b.id))}">${App.escapeHtml(this.bikeLabel(b))} — ${this.bikeRange(b) || '?'} mi tank</option>`).join('')
+      : '<option value="">No bike in your garage — assuming 120 mi</option>';
+    if (want) bikeSel.value = want.id;
 
-    bikeSel.addEventListener('change', () => this.updateReserveLabel());
-    packSel.addEventListener('change', () => this.updateReserveLabel());
+    const packs = Storage.getPacks ? Storage.getPacks() : [];
+    const pack = packSel.value;
+    packSel.innerHTML = '<option value="">Riding solo</option>' +
+      packs.map(p => `<option value="${App.escapeHtml(String(p.id))}">${App.escapeHtml(p.name)} — gas every ${p.gasInterval} mi</option>`).join('');
+    if (pack && packs.some(p => p.id === pack)) packSel.value = pack;
+
+    if (!this.selectorsBound) {
+      this.selectorsBound = true;
+      bikeSel.addEventListener('change', () => {
+        const st = Storage.getRideSettings();
+        st.planBikeId = bikeSel.value || null;
+        Storage.saveRideSettings(st);
+        this.rangeChanged();
+      });
+      packSel.addEventListener('change', () => this.rangeChanged());
+    }
+    if (document.getElementById('planReserve')) this.updateReserveLabel();
+  },
+
+  bikeLabel(b) {
+    return b.nickname || [b.year, b.make, b.model].filter(Boolean).join(' ') || 'My bike';
+  },
+
+  bikeRange(b) {
+    return b.tankRange || Math.round((b.tankSize || 0) * (b.mpg || 0)) || null;
+  },
+
+  // A new bike or pack means a new range: redo the stop spacing for the route shown.
+  rangeChanged() {
+    this.updateReserveLabel();
+    if (this.routes.length && this.routes[this.selectedIdx]) {
+      this.renderResults();
+      this.loadFuelPlan(this.routes[this.selectedIdx]);
+    }
   },
 
   toLocalInput(d) {
@@ -725,12 +763,9 @@ const RouteModule = {
     const results = document.getElementById('planResults');
     if (results) results.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-    // Fuel plan and hazards are cheap-ish; weather is opt-in per tap.
+    // Fuel plan and live traffic are cheap-ish; weather is opt-in per tap.
     this.loadFuelPlan(this.routes[this.selectedIdx]);
-
-    HazardModule.scanRoute(this.routes[this.selectedIdx])
-      .then(() => this.renderHazards())
-      .catch(() => this.renderHazards(true));
+    this.loadTraffic(this.routes[this.selectedIdx]);
 
     App.updateRouteBar();
   },
@@ -741,7 +776,7 @@ const RouteModule = {
     this.drawRoutes(false);
     this.renderResults();
     this.loadFuelPlan(this.routes[i]);
-    HazardModule.scanRoute(this.routes[i]).then(() => this.renderHazards()).catch(() => this.renderHazards(true));
+    this.loadTraffic(this.routes[i]);
     document.getElementById('weatherSection').innerHTML = this.weatherPromptHtml();
     this.bindWeatherButton();
     App.updateRouteBar();
@@ -780,7 +815,7 @@ const RouteModule = {
 
       <section class="plan-section" id="fuelSection"></section>
       <section class="plan-section" id="weatherSection"></section>
-      <section class="plan-section" id="hazardSection"></section>
+      <section class="plan-section" id="trafficSection"></section>
 
       <section class="plan-section">
         <button type="button" class="plan-section-toggle" id="stepsToggle" aria-expanded="false">
@@ -832,7 +867,7 @@ const RouteModule = {
     document.getElementById('weatherSection').innerHTML = this.weatherPromptHtml();
     this.bindWeatherButton();
     this.renderFuelPlan(true);
-    this.renderHazards();
+    if (typeof TrafficModule !== 'undefined') TrafficModule.render();
   },
 
   stepText(s) {
@@ -862,7 +897,7 @@ const RouteModule = {
     const head = `
       <h3 class="plan-section-title">Fuel Plan</h3>
       <p class="plan-section-note">
-        ${eff.bike ? App.escapeHtml(eff.bike.nickname || (eff.bike.make + ' ' + eff.bike.model)) : 'No bike selected'} ·
+        ${eff.bike ? App.escapeHtml(this.bikeLabel(eff.bike)) : 'No bike in your garage'} ·
         ${Math.round(eff.baseRange)} mi tank · ${Math.round(eff.reserve * 100)}% reserve rule
         → <strong>${Math.round(eff.rangeMi)} mi between stops</strong>${eff.cappedByPack ? ` (capped by your pack's ${eff.packInterval} mi gas interval)` : ''}
       </p>`;
@@ -897,7 +932,7 @@ const RouteModule = {
       } else {
         chips.push(`<div class="fuel-chip fuel-chip-none">
           <div class="fuel-chip-name">No station found</div>
-          <div class="fuel-chip-meta">Near mile ${Math.round(s.targetMile)} — searched out to 20 mi</div>
+          <div class="fuel-chip-meta">Near mile ${Math.round(s.targetMile)} — searched out to ${s.searchRadiusMi || 20} mi</div>
         </div>`);
       }
     });
@@ -932,7 +967,7 @@ const RouteModule = {
         <div class="poi-card-icon">⛽</div>
         <div class="poi-card-titles">
           <div class="poi-card-name">Fuel stop near mile ${Math.round(stop.targetMile)}</div>
-          <div class="poi-card-sub">${stop.candidates.length} station${stop.candidates.length === 1 ? '' : 's'} within ${stop.searchRadiusMi} mi</div>
+          <div class="poi-card-sub">${stop.candidates.length} station${stop.candidates.length === 1 ? '' : 's'} within ${stop.searchRadiusMi} mi of your route</div>
         </div>
       </div>
       <div class="poi-swap-list">
@@ -981,11 +1016,10 @@ const RouteModule = {
     if (btn) btn.addEventListener('click', () => WeatherModule.loadForRoute(this.routes[this.selectedIdx], this.freshDepart()));
   },
 
-  /* ---------- Hazard section (delegates to hazards.js) ---------- */
-  renderHazards(failed) {
-    const el = document.getElementById('hazardSection');
-    if (el) el.innerHTML = HazardModule.routeSectionHtml(failed);
-    HazardModule.bindRouteSection();
+  /* ---------- Live traffic section (delegates to traffic.js) ----------
+     Replaced the crash-history list: riders want what is on the road now. */
+  loadTraffic(route) {
+    if (typeof TrafficModule !== 'undefined') TrafficModule.loadForRoute(route);
   },
 
   /* ================= Save / load ================= */

@@ -763,6 +763,8 @@ const App = {
 
   renderGarage() {
     const bikes = Storage.getBikes();
+    // Plan a Ride lists the same bikes; keep it in step with the garage.
+    if (typeof RouteModule !== 'undefined' && RouteModule.populateSelectors) RouteModule.populateSelectors();
     const listEl = document.getElementById('garageList');
 
     if (bikes.length === 0) {
