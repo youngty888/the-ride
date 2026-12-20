@@ -19,3 +19,10 @@ test('hours subtotal adds exactly', () => {
   assert.equal(sumHours(['1.5', '', '2']), '3.5');
   assert.equal(sumHours(['2']), '2');
 });
+
+// The editor's Labor total uses the same exact adder (it used to add with plain numbers).
+test('editor labor label uses the exact hours adder', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'shop', 'sh-app.js'), 'utf8');
+  assert.match(src, /const hoursTotal = sumHours\(/);
+  assert.doesNotMatch(src, /n \+ \(Number\(u\.job\.hours\)/);
+});

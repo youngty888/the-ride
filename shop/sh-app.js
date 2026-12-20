@@ -971,7 +971,7 @@
       const r = ShCalc.calculate(items, { rate: $('shTaxRate').value, appliesTo: $('shTaxApplies').value });
       // per-row display: add up the (part, labor) items that belong to each job row
       let idx = 0;
-      const hoursTotal = used.reduce((n, u) => n + (Number(u.job.hours) || 0), 0);
+      const hoursTotal = sumHours(used.map(u => u.job.hours));
       for (const u of rows) {
         const out = u.row.querySelector('.sh-l-total'), lab = u.row.querySelector('.sh-l-labor');
         if (u.empty) { out.textContent = ''; lab.textContent = ''; continue; }
@@ -982,7 +982,7 @@
         out.textContent = ShCalc.money(jobTotal);
       }
       $('shTotParts').textContent = ShCalc.money(r.partsCents);
-      $('shTotLaborLabel').textContent = hoursTotal ? `Labor (${hoursTotal} hr${hoursTotal === 1 ? '' : 's'})` : 'Labor';
+      $('shTotLaborLabel').textContent = Number(hoursTotal) ? `Labor (${hoursTotal} hr${hoursTotal === '1' ? '' : 's'})` : 'Labor';
       $('shTotLabor').textContent = ShCalc.money(r.laborCents);
       $('shTotTaxLabel').textContent = r.appliesTo === 'none' ? 'Tax (none)' : r.taxRateSet ? `Tax ${$('shTaxRate').value.trim()}% ${TAX_LABEL[r.appliesTo]}` : 'Tax (rate not set)';
       $('shTotTax').textContent = ShCalc.money(r.taxCents);
