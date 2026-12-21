@@ -1190,7 +1190,8 @@ const App = {
     document.getElementById('btnInviteRider').addEventListener('click', () => {
       const name = prompt('Rider name:');
       if (!name) return;
-      const level = prompt('Riding level (Novice/Expert/Demon):', 'Novice') || 'Novice';
+      const typed = (prompt('Riding level (Novice/Expert/Demon):', 'Novice') || '').trim().toLowerCase();
+      const level = ['Novice', 'Expert', 'Demon'].find((l) => l.toLowerCase() === typed) || 'Novice';
       const entered = (prompt('Total miles:', '0') || '').trim();
       const miles = entered ? this.parseMiles(entered) : 0;
       if (miles === null) {
@@ -1201,7 +1202,7 @@ const App = {
       pack.members.push({
         id: Storage.genId(),
         name,
-        level: ['Novice', 'Expert', 'Demon'].includes(level) ? level : 'Novice',
+        level,
         miles,
         isCaptain: false,
         isYou: false,
@@ -1238,12 +1239,11 @@ const App = {
       const riderList = otherMembers.map((m, i) => `${i + 1}. ${m.name}`).join('\n');
       const choice = prompt(`Which rider would you like to rate?\n\n${riderList}`, '1');
       if (!choice) return;
-      const idx = parseInt(choice) - 1;
-      if (idx < 0 || idx >= otherMembers.length) {
-        alert('Invalid selection.');
+      const rider = otherMembers[Number(choice.trim()) - 1];
+      if (!rider) {
+        alert('Type the number next to the rider, like 1. Nothing was rated.');
         return;
       }
-      const rider = otherMembers[idx];
       this.hideOverlay('overlay-pack-detail');
       this.showPackRating(rider.name, Storage.today(), pack.name);
     });
