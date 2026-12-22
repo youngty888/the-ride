@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-12",
+  "updated": "2026-12-16",
   "note": "Only confirmed events go here. Each needs a source link. Past events hide themselves.",
   "events": [
     {
@@ -89,6 +89,14 @@
       "start": "2026-12-15",
       "end": "2026-12-19",
       "source": "https://www.meetup.com/sportbike-riders-of-tucson/"
+    },
+    {
+      "id": "tucson-hog-new-years-ride-2027",
+      "title": "H.O.G. New Year's Day Ride - Fri Jan 1, meet 9:45am (members + 1 guest)",
+      "detail": "Tucson H.O.G. chapter ride to lunch in Arivaca. Meet at QuikTrip, 5050 W Ina Rd. Chapter members plus 1 guest only. RSVP by Dec 23.",
+      "start": "2026-12-17",
+      "end": "2027-01-01",
+      "source": "https://www.tucsonhogchapter.com/events/new-year%E2%80%99s-day-ride"
     },
     {
       "id": "gear-shifters-bike-night-2027-01",
