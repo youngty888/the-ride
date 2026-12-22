@@ -11,13 +11,13 @@
    ============================================ */
 
 const PoiModule = {
-  /* Overpass mirrors, tried in order. The main instance is rate-limited and
-     occasionally down, so a couple of community mirrors follow it. */
+  /* Overpass mirrors, tried in order. Every one must hold the WHOLE world's map:
+     overpass.osm.ch (Switzerland only) used to be last here, so whenever the first
+     two were busy a gas search in Arizona came back "no stations". kumi.systems was
+     renamed to private.coffee, so it was the same server listed twice. */
   ENDPOINTS: [
     'https://overpass-api.de/api/interpreter',
-    'https://overpass.kumi.systems/api/interpreter',
     'https://overpass.private.coffee/api/interpreter',
-    'https://overpass.osm.ch/api/interpreter',
   ],
 
   // --- Categories (spec A3) ---
@@ -152,7 +152,7 @@ const PoiModule = {
   /* ---------- Overpass ---------- */
 
   // One request, tried against each mirror in turn.
-  async overpass(body) {
+  async overpass(body, timeoutMs = 25000) {
     let lastErr;
     for (const url of this.ENDPOINTS) {
       try {
@@ -160,7 +160,7 @@ const PoiModule = {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: 'data=' + encodeURIComponent(body),
-        }, 25000);
+        }, timeoutMs);
         if (!res.ok) throw new Error('Overpass ' + res.status);
         const json = await res.json();
         if (json.remark || !Array.isArray(json.elements)) throw new Error('Map data service could not complete the search');
@@ -439,6 +439,112 @@ const PoiModule = {
       out.push(poi);
     });
     return this.rank(out);
+  },
+
+  /* ---------- Gas along a whole route, in ONE request ----------
+     The fuel planner used to send a separate search (up to three, widening) for
+     every stop, one after another. On a long ride that was a dozen requests in a
+     row, the busy public server turned most of them away, and the plan said "no
+     fuel for 735 mi". Now the route line itself goes to the map server once and it
+     returns every station within the corridor. */
+  FUEL_CORRIDOR_MI: 3,
+
+  // A thinned copy of the route line, one point every `everyMi` (at most `max`).
+  routeLine(coords, cum, everyMi = 2, max = 500) {
+    return Geo.sampleEvery(coords, cum, everyMi, max);
+  },
+
+  buildCorridorQuery(catId, line, corridorMi, limit = 1500) {
+    const pts = line.map(p => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`).join(',');
+    const r = Math.round(corridorMi * 1609.34);
+    const parts = this.cat(catId).filters.map(f => `${f}(around:${r},${pts});`).join('');
+    return `[out:json][timeout:60];(${parts});out center ${limit};`;
+  },
+
+  /* Where a place sits along the route: check the thinned line first, then the
+     real route points near that spot. Checking every route point for every
+     station took seconds on a phone for a long ride. */
+  placeOnRoute(coords, cum, line, lat, lon) {
+    let bi = 0, bd = Infinity;
+    for (let i = 0; i < line.length; i++) {
+      const d = Geo.distMi(lat, lon, line[i].lat, line[i].lon);
+      if (d < bd) { bd = d; bi = i; }
+    }
+    const lo = line[Math.max(0, bi - 1)], hi = line[Math.min(line.length - 1, bi + 1)];
+    const from = Math.max(0, (lo && lo.idx != null ? lo.idx : 0) - 1);
+    const to = Math.min(coords.length - 1, hi && hi.idx != null ? hi.idx : coords.length - 1);
+    let best = { distMi: Infinity, mile: line[bi] ? line[bi].mile : 0 };
+    for (let i = from; i <= to; i++) {
+      const d = Geo.distMi(lat, lon, coords[i][0], coords[i][1]);
+      if (d < best.distMi) best = { distMi: d, mile: cum[i] };
+    }
+    if (!isFinite(best.distMi)) best = { distMi: bd, mile: line[bi] ? line[bi].mile : 0 };
+    return best;
+  },
+
+  // Every gas station within the corridor, each with its route mile and detour.
+  async fuelAlongRoute(coords, cum, corridorMi = this.FUEL_CORRIDOR_MI) {
+    const line = this.routeLine(coords, cum).map(p => Object.assign(p, {
+      idx: Geo.pointAtMile(coords, cum, p.mile).idx,
+    }));
+    if (!line.length) return [];
+    const els = await this.overpass(this.buildCorridorQuery('fuel', line, corridorMi), 60000);
+    const seen = new Set();
+    const out = [];
+    els.forEach(el => {
+      const poi = this.elToPoi(el, 'fuel');
+      if (!poi || seen.has(poi.id) || this.isBlocked(poi)) return;
+      seen.add(poi.id);
+      const near = this.placeOnRoute(coords, cum, line, poi.lat, poi.lon);
+      poi.detourMi = near.distMi;
+      poi.routeMile = near.mile;
+      out.push(poi);
+    });
+    return out.sort((a, b) => a.routeMile - b.routeMile);
+  },
+
+  /* Pick stops from the stations along the route. From the last fill-up, look for a
+     station in the last stretch of the range (from 60% of it to the full range),
+     favorites and usual stops first, then the smallest detour. If that stretch has
+     none, take the farthest station still inside the range. If there is none at all,
+     that is a real gap: report it and carry on from the next station. */
+  pickFuelStops(stations, total, rangeMi) {
+    const stops = [];
+    const gaps = [];
+    let at = 0;
+    for (let guard = 0; guard < 200 && total - at > rangeMi; guard++) {
+      const reach = at + rangeMi;
+      const inRange = stations.filter(s => s.routeMile > at + 0.5 && s.routeMile <= reach);
+      if (!inRange.length) {
+        const next = stations.find(s => s.routeMile > reach);
+        const to = next ? next.routeMile : total;
+        gaps.push({ from: at, to, gapMi: to - at });
+        stops.push({ targetMile: reach, chosen: null, candidates: [], searchRadiusMi: this.FUEL_CORRIDOR_MI });
+        if (!next) break;
+        stops.push(this.fuelStopFor(next.routeMile, [next], stations));
+        at = next.routeMile;
+        continue;
+      }
+      const late = inRange.filter(s => s.routeMile >= at + rangeMi * 0.6);
+      const pool = late.length ? late : inRange;
+      // In the late window, a much shorter detour wins; otherwise go farther (fewer stops).
+      const ranked = pool.slice().sort((a, b) =>
+        (this.tier(a) - this.tier(b)) ||
+        (late.length ? (Math.round(a.detourMi * 2) - Math.round(b.detourMi * 2)) : 0) ||
+        (b.routeMile - a.routeMile));
+      stops.push(this.fuelStopFor(reach, ranked, stations));
+      at = ranked[0].routeMile;
+    }
+    return { stops, gaps };
+  },
+
+  // A stop: the chosen station, then other stations within 10 route miles of it.
+  fuelStopFor(targetMile, ranked, stations) {
+    const chosen = ranked[0];
+    const alts = stations
+      .filter(s => s !== chosen && Math.abs(s.routeMile - chosen.routeMile) <= 10 && s.routeMile <= targetMile + 0.01)
+      .sort((a, b) => (this.tier(a) - this.tier(b)) || (a.detourMi - b.detourMi));
+    return { targetMile, chosen, candidates: [chosen, ...alts].slice(0, 8), searchRadiusMi: this.FUEL_CORRIDOR_MI };
   },
 
   /* Fuel candidates near one target point, widening 5 → 10 → 20 mi.

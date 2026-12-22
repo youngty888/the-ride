@@ -2272,6 +2272,22 @@ a {
 .wx-alert-instr { font-size: var(--text-sm); color: var(--color-text-muted); margin-top: var(--space-2); line-height: 1.5; }
 .wx-alert-meta { font-size: var(--text-xs); color: var(--color-text-muted); margin-top: var(--space-2); }
 
+/* --- Live traffic (traffic.js) --- */
+.tr-list { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
+.tr-row {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  border-left: 3px solid var(--color-warning);
+}
+.tr-row.tr-closed { border-left-color: var(--color-error); background: var(--color-error-bg); }
+.tr-row.tr-incident { border-left-color: var(--color-error); }
+.tr-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; font-weight: 700; font-size: var(--text-sm); }
+.tr-mile { font-size: var(--text-xs); color: var(--color-text-muted); font-weight: 600; }
+.tr-road { font-size: var(--text-sm); font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
+.tr-desc { font-size: var(--text-sm); color: var(--color-text); margin-top: var(--space-1); line-height: 1.45; overflow-wrap: anywhere; }
+.tr-meta { font-size: var(--text-xs); color: var(--color-text-muted); margin-top: 2px; overflow-wrap: anywhere; }
+
 /* --- Crash hazards --- */
 .hz-list { display: flex; flex-direction: column; gap: var(--space-2); }
 .hz-row {
