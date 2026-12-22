@@ -8,7 +8,7 @@
 <title>SIC Cycles — Shop</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="sic-icon-180.png">
-<link rel="stylesheet" href="sh.css?v=202612161920">
+<link rel="stylesheet" href="sh.css?v=202612220510">
 </head>
 <body>
 <header class="sh-header">
@@ -79,6 +79,7 @@
         </section>
       </div>
       <nav class="sh-home-buttons" aria-label="Shortcuts">
+        <button type="button" class="sh-btn" id="shBookBtn">Bid book (past jobs)</button>
         <a class="sh-btn" href="payments.html">Payment plans</a>
         <a class="sh-btn" href="docs.html?new=consignment">Consignment</a>
         <a class="sh-btn" href="../warehouse/">Warehouse (Fang inventory)</a>
@@ -118,6 +119,17 @@
       <span class="sh-muted">Parts stay here until you press Received.</span>
     </div>
     <div id="shJobsList" class="sh-jobs"></div>
+  </section>
+
+  <!-- Bid book: every job bid before, reused as the start of a new bid -->
+  <section id="shBook" class="sh-view" hidden>
+    <div class="sh-card">
+      <h1>Bid book</h1>
+      <p class="sh-muted">Every job you have bid before. Search by job or bike, start a new bid from one, then change the hours or parts if this bike is different.</p>
+      <input id="shBookSearch" type="search" placeholder="Search: tires, brake bleed, 2015 road glide" aria-label="Search past bids">
+      <div id="shBookList" class="sh-jobs"></div>
+      <p><button type="button" class="sh-btn" id="shBookBack">Back</button></p>
+    </div>
   </section>
 
   <!-- Order a part: goes on the Parts on order list until it is received -->
@@ -196,6 +208,11 @@
         <datalist id="shHoursList"></datalist>
         <datalist id="shJobNames"></datalist>
         <button type="button" class="sh-btn" id="shAddJob">+ Add job</button>
+        <button type="button" class="sh-btn" id="shFromBook" aria-expanded="false" aria-controls="shBookPick">+ From bid book</button>
+        <div id="shBookPick" class="sh-book-pick" hidden>
+          <input id="shBookPickSearch" type="search" placeholder="Search past bids: rear tire goldwing, brake bleed" aria-label="Search past bids">
+          <div id="shBookPickList" class="sh-jobs"></div>
+        </div>
         <p class="sh-muted sh-rate-note">Labor is $150.00 an hour. Type any hours (like 0.25 or 1.75) or pick one. Customer’s own parts: leave both parts boxes blank.</p>
       </fieldset>
 
@@ -328,7 +345,7 @@
 <script src="../show-password.js?v=20261119a"></script>
 <script src="sh-calc.js?v=20261119b"></script>
 <script src="sh-api.js?v=202612161920"></script>
-<script src="sh-app.js?v=202612161920"></script>
+<script src="sh-app.js?v=202612220510"></script>
 <script src="home-app.js?v=202612110718"></script>
 </body>
 </html>

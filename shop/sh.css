@@ -264,3 +264,8 @@ a.sh-btn { text-decoration: none; display: inline-flex; align-items: center; }
 
 /* Work order number stands out so it can be matched to the parts order log. */
 .sh-job-sub .sh-job-wo { font-size: 1.05rem; font-weight: 700; color: var(--text); }
+
+/* Bid book (Dec 16) */
+.sh-book-pick { display: grid; gap: .5rem; margin-top: .6rem; }
+.sh-book-pick .sh-jobs { max-height: 24rem; overflow: auto; }
+.sh-line.sh-from-book { border-left: 3px solid var(--orange); padding-left: .3rem; }
