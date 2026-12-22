@@ -359,7 +359,8 @@
 
   let saveTimer;
   function scheduleSave() { clearTimeout(saveTimer); setState('Unsaved changes…'); saveTimer = setTimeout(() => save(), 900); }
-  const unsaved = ed => !!ed && (Object.keys(ed.dirty).length > 0 || ed.fitsDirty);
+  // Private pricing has its own Save button, so typed prices count as unsaved until it is tapped.
+  const unsaved = ed => !!ed && (Object.keys(ed.dirty).length > 0 || ed.fitsDirty || !!ed.finDraft);
   function setState(text, bad) { if (!S.ed) return; S.ed.state = text; const el = document.getElementById('save-state'); if (el) { el.textContent = text; el.classList.toggle('err', !!bad); } }
   async function save() {
     const ed = S.ed; if (!ed) return;
