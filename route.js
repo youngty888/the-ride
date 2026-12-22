@@ -202,7 +202,9 @@ const RouteModule = {
      onPick receives {name, lat, lon}. 600 ms debounce, minimum 3 chars. */
   attachAutocomplete(input, resultsEl, onPick) {
     const key = input.id || Math.random().toString(36);
+    let latest = 0;   // only the newest search may fill the list
     input.addEventListener('input', () => {
+      const mine = ++latest;
       clearTimeout(this.debounceTimers[key]);
       const q = input.value.trim();
       input.dataset.typed = input.value;   // typed, not yet chosen from the list
@@ -243,6 +245,7 @@ const RouteModule = {
             results = this.mergeResults(typed.r, coded.r).slice(0, 8);
             places = near;
           }
+          if (mine !== latest) return;   // the rider has typed since
           const { html, picks } = this.buildSuggestions(kind, places, results, !!here, nearbyName ? q : '', nearText);
           if (!picks.length && !kind) {
             resultsEl.innerHTML = '<div class="geo-hint">No match. Try a city, a park, a full address, or a kind of place like gas or coffee.</div>';
@@ -259,6 +262,7 @@ const RouteModule = {
             });
           });
         } catch (e) {
+          if (mine !== latest) return;
           resultsEl.innerHTML = `<div class="geo-hint geo-hint-error">Search failed. <button type="button" class="geo-retry">Retry</button></div>`;
           const retry = resultsEl.querySelector('.geo-retry');
           if (retry) retry.addEventListener('click', () => input.dispatchEvent(new Event('input')));
