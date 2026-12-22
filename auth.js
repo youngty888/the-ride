@@ -25,23 +25,34 @@
 
   async function request(path, { token, ...options } = {}) {
     if (!configured()) throw new Error('SETUP_REQUIRED');
-    let response;
+    // One bar of signal can leave a request hanging for minutes with the button stuck.
+    const limit = new AbortController();
+    const timer = setTimeout(() => limit.abort(), 20000);
     try {
-      response = await fetch(`${config.url}${path}`, {
+      const response = await fetch(`${config.url}${path}`, {
         ...options,
+        signal: limit.signal,
         headers: {
           apikey: config.anonKey,
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {})
         }
       });
-    } catch {
+      const body = await response.json().catch(error => {
+        if (limit.signal.aborted) throw error;
+        return {};
+      });
+      if (!response.ok) throw new Error(body.msg || body.message || body.error_description || 'Request failed.');
+      return body;
+    } catch (error) {
       // The browser's own words ("Failed to fetch", "Load failed") mean nothing to a rider.
-      throw new Error('Could not reach the sign-in server. Check your signal and try again.');
+      if (limit.signal.aborted || error.name === 'TypeError') {
+        throw new Error('Could not reach the sign-in server. Check your signal and try again.');
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
     }
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.msg || body.message || body.error_description || 'Request failed.');
-    return body;
   }
 
   document.querySelectorAll('[data-show]').forEach(button => {

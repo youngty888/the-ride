@@ -151,6 +151,15 @@
       $('shInBack').addEventListener('click', () => this.show('shList'));
       $('shInSave').addEventListener('click', () => this.saveIntake());
       $('shPayForm').addEventListener('submit', ev => this.savePayment(ev));
+      $('shBookBtn').addEventListener('click', () => this.openBook());
+      $('shBookBack').addEventListener('click', () => this.show('shList'));
+      $('shBookSearch').addEventListener('input', () => this.renderBook());
+      $('shFromBook').addEventListener('click', () => this.toggleBookPick());
+      // The picker sits inside the estimate form: typing a search must not mark the
+      // estimate changed, and Enter must not save or jump to the next box.
+      const pick = $('shBookPickSearch');
+      pick.addEventListener('input', e => { e.stopPropagation(); this.renderBookPick(); });
+      pick.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); } });
       root.addEventListener('beforeunload', e => { if (this.form?.dirty && !$('shEditor').hidden) { e.preventDefault(); e.returnValue = ''; } });
     },
 
@@ -811,6 +820,7 @@
       $('shEstimateForm').reset();
       $('shJobLines').replaceChildren();
       $('shFormErrors').hidden = true;
+      $('shBookPick').hidden = true; $('shFromBook').setAttribute('aria-expanded', 'false');
       $('shFormTitle').textContent = job ? 'Edit estimate' : 'New estimate';
       const nextNo = Math.max(1000, ...this.jobs.map(j => Number(j.estimate_number) || 0)) + 1;
       $('shFormNumber').textContent = job ? wo(job.estimate_number) : `${wo(nextNo)} (confirmed when saved)`;
@@ -1035,6 +1045,8 @@
       const box = $('shFormErrors');
       if (errs.length) { box.replaceChildren(el('strong', { text: 'Fix before saving:' }), el('ul', {}, errs.map(e => el('li', { text: e })))); box.hidden = false; box.scrollIntoView?.({ block: 'center' }); return; }
       box.hidden = true;
+      if (this.offerVariants()) return this.save();
+      $('shNotes').value = this.bookNotes($('shNotes').value);
       if (!calc.taxRateSet && calc.appliesTo !== 'none' && !root.confirm('No tax rate is entered, so this estimate will show $0.00 tax. Save anyway?')) return;
 
       this.busy = true; const btn = $('shSaveBtn'); btn.disabled = true; btn.textContent = 'Saving…';
@@ -1056,7 +1068,7 @@
           p_items: items,
         });
         if (ShCalc.centsOf(res.total_amount) !== calc.totalCents) console.warn('Server total differs from screen total', res.total_amount, calc.total);
-        f.dirty = false;
+        f.dirty = false; this.book = null;
         // Remember these jobs and their hours for next time (best effort, never blocks the save).
         try { await ShApi.rpc('shop_remember_jobs', { p_jobs: jobs.map(j => ({ name: j.name, hours: j.hours })) }); await this.loadSavedJobs(); } catch { /* shop-007 not installed yet */ }
         this.message(`${wo(res.estimate_number)} saved.`);
@@ -1068,6 +1080,146 @@
           box.hidden = false; box.scrollIntoView?.({ block: 'center' });
         }
       } finally { this.busy = false; btn.disabled = false; btn.textContent = 'Save estimate'; }
+    },
+
+    // ---------- bid book (Dec 16) ----------
+    // Every job line ever bid, newest first, built from saved estimates (no extra table):
+    // one entry per job name per estimate, with its bike. Saved job names that were never
+    // on an estimate still show with their usual hours.
+    async loadBook() {
+      const lines = await ShApi.selectAll('shop_job_line_items', 'select=job_id,kind,description,quantity,unit_price,unit_cost,sort_order&order=job_id.asc,sort_order.asc,id.asc');
+      const byJob = new Map();
+      for (const r of lines || []) { if (!byJob.has(r.job_id)) byJob.set(r.job_id, []); byJob.get(r.job_id).push(r); }
+      const out = [];
+      for (const j of this.jobs) {
+        const items = byJob.get(j.id); if (!items) continue;
+        const b = this.bike(j.bike_id); const c = this.customer(j.customer_id);
+        for (const g of ShCalc.groupJobs(splitMixedRates(items).items)) {
+          if (!g.name) continue;
+          out.push({ name: g.name, parts: g.parts, cost: g.cost, hours: g.hours, rate: g.rate, totalCents: g.totalCents,
+            jobId: j.id, wo: wo(j.estimate_number), date: j.job_date, bike: bikeLabel(b), customer: c?.name || '' });
+        }
+      }
+      const have = new Set(out.map(e => e.name.toLowerCase()));
+      for (const sj of this.savedJobs) if (!have.has(sj.name_key)) out.push({ name: sj.name, hours: sj.hours ? numText(Number(sj.hours)) : '', parts: '', cost: '', rate: '', saved: true });
+      this.book = out;
+      return out;
+    },
+
+    bookCard(e, label, onUse) {
+      return el('div', { class: 'sh-job sh-book-item' },
+        el('div', { class: 'sh-job-main' },
+          el('div', { class: 'sh-job-top' }, el('strong', { text: e.name }), e.saved ? null : el('span', { class: 'sh-job-total', text: ShCalc.money(e.totalCents) })),
+          el('div', { class: 'sh-job-sub' },
+            el('span', { text: e.bike || (e.saved ? 'Saved job, usual hours' : 'No bike on file') }),
+            e.hours ? el('span', { text: `${e.hours} hr${e.rate ? ` at $${e.rate}` : ''}` }) : null,
+            e.parts ? el('span', { text: `Parts ${money(e.parts)}` }) : null,
+            e.wo ? el('span', { class: 'sh-job-wo', text: `${e.wo} · ${fmtDate(e.date)}` }) : null,
+            e.customer ? el('span', { text: e.customer }) : null)),
+        el('div', { class: 'sh-job-actions' }, el('button', { type: 'button', class: 'sh-btn sh-btn-step', text: label, onclick: () => onUse(e) })));
+    },
+
+    // Words match the job name, bike, customer or IV#. `bikeFirst` (the bike on the
+    // estimate being written) puts past bids on that same model at the top.
+    renderBookInto(box, query, label, onUse, bikeFirst = '') {
+      const list = this.book || [];
+      let hits = list.filter(e => !query.trim() || matchesWords(query, [e.name, e.bike, e.customer, e.wo]));
+      const want = bikeFirst.trim().toLowerCase();
+      if (want) hits = hits.map((e, i) => [String(e.bike || '').toLowerCase().includes(want) ? 0 : 1, i, e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+      const MAX = 60;
+      if (!hits.length) {
+        box.replaceChildren(el('p', { class: 'sh-muted sh-empty', text: list.length ? 'No past bids match.' : 'No bids yet. Every estimate you save lands here for next time.' }));
+        return;
+      }
+      box.replaceChildren(...hits.slice(0, MAX).map(e => this.bookCard(e, label, onUse)),
+        hits.length > MAX ? el('p', { class: 'sh-muted', text: `Showing ${MAX} of ${hits.length}. Type more words to narrow it.` }) : null);
+    },
+
+    async openBook() {
+      if (!this.confirmLeave()) return;
+      this.show('shBook');
+      $('shBookList').replaceChildren(el('p', { class: 'sh-muted', text: 'Loading…' }));
+      try { await this.refresh(); await this.loadBook(); this.renderBook(); $('shBookSearch').focus(); }
+      catch (e) { if (!this.handleAuthError(e)) $('shBookList').replaceChildren(el('p', { class: 'sh-msg-error', text: `Could not load past bids: ${e.message}` })); }
+    },
+
+    renderBook() { this.renderBookInto($('shBookList'), $('shBookSearch').value, 'Start new bid', e => this.startBidFrom(e)); },
+
+    async startBidFrom(e) {
+      await this.openEditor(null);
+      if (this.form) this.useBookEntry(e);
+    },
+
+    async toggleBookPick() {
+      const box = $('shBookPick'); const open = box.hidden;
+      box.hidden = !open; $('shFromBook').setAttribute('aria-expanded', String(open));
+      if (!open) return;
+      $('shBookPickList').replaceChildren(el('p', { class: 'sh-muted', text: 'Loading…' }));
+      try { if (!this.book) await this.loadBook(); this.renderBookPick(); $('shBookPickSearch').focus(); }
+      catch (e) { if (!this.handleAuthError(e)) $('shBookPickList').replaceChildren(el('p', { class: 'sh-msg-error', text: `Could not load past bids: ${e.message}` })); }
+    },
+
+    renderBookPick() {
+      this.renderBookInto($('shBookPickList'), $('shBookPickSearch').value, 'Add', e => this.useBookEntry(e), $('shModel')?.value || $('shMake')?.value || '');
+    },
+
+    // Adds the past job as a row on the open estimate, remembering where it came from so
+    // the save can note what was changed for this bike.
+    useBookEntry(e) {
+      const rows = this.readJobs();
+      if (rows.length === 1 && rows[0].empty) rows[0].row.remove();
+      const row = this.addJob({ name: e.name, parts: e.parts, cost: e.cost, hours: e.hours, rate: e.rate });
+      row.dataset.from = JSON.stringify({ name: e.name, wo: e.wo || '', bike: e.bike || '', parts: e.parts || '', hours: e.hours || '' });
+      row.classList.add('sh-from-book');
+      this.form.dirty = true; this.recalc();
+      this.message(`${e.name} added. Change the hours or parts if this bike is different.`);
+      row.querySelector('.sh-l-hours')?.focus();
+    },
+
+    // What changed on a row taken from the bid book: [] when it is the same price.
+    bookChanges(from, job) {
+      const same = (a, b) => (ShCalc.parseScaled(String(a || '0'), 2) ?? -1n) === (ShCalc.parseScaled(String(b || '0'), 2) ?? -1n);
+      const ch = [];
+      if (!same(from.hours, job.hours)) ch.push(`hours ${from.hours || 0} to ${job.hours || 0}`);
+      if (!same(from.parts, job.parts)) ch.push(`parts ${money(from.parts || 0)} to ${money(job.parts || 0)}`);
+      return ch;
+    },
+
+    // Internal-notes line per bid-book row, e.g. "Bid book: Rear tire from IV#1023
+    // (2012 Honda Goldwing), changed hours 1 to 1.5." Re-saving replaces its own line.
+    bookNotes(base) {
+      let lines = String(base || '').split('\n');
+      for (const u of this.readJobs()) {
+        if (u.empty || !u.row.dataset.from) continue;
+        let from; try { from = JSON.parse(u.row.dataset.from); } catch { continue; }
+        const head = `Bid book: ${from.name} from ${from.wo || 'saved job'}`;
+        const ch = this.bookChanges(from, u.job);
+        const renamed = u.job.name !== from.name ? `, saved as ${u.job.name}` : '';
+        lines = lines.filter(l => !l.startsWith(head));
+        lines.push(`${head}${from.bike ? ` (${from.bike})` : ''}${ch.length ? `, changed ${ch.join(', ')}` : ', same price'}${renamed}.`);
+      }
+      return lines.join('\n').replace(/^\n+/, '');
+    },
+
+    // A bid-book job repriced for this bike can be kept as its own job, named for the
+    // model ("Rear tire: Goldwing"), so it comes up next time for that bike. Asks once per
+    // row; returns true when a name changed (the caller saves again with the new names).
+    offerVariants() {
+      const model = ($('shModel').value || $('shMake').value || '').trim();
+      if (!model || this.form?.noBike) return false;
+      let changed = false;
+      for (const u of this.readJobs()) {
+        if (u.empty || !u.row.dataset.from || u.row.dataset.asked) continue;
+        let from; try { from = JSON.parse(u.row.dataset.from); } catch { continue; }
+        u.row.dataset.asked = '1';
+        if (!this.bookChanges(from, u.job).length || u.job.name.toLowerCase().includes(model.toLowerCase())) continue;
+        const name = `${u.job.name}: ${model}`.slice(0, 80);
+        if (root.confirm(`${u.job.name} has a new price for this bike. Save it as its own job, "${name}", so it comes up next time for a ${model}?`)) {
+          u.row.querySelector('.sh-l-desc').value = name; changed = true;
+        }
+      }
+      if (changed) this.recalc();
+      return changed;
     },
 
     // ---------- customer copy ----------
