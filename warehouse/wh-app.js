@@ -2,7 +2,7 @@
    innerHTML with data), and every permission is re-checked by the database. */
 (function () {
   'use strict';
-  const A = window.WhApi, X = window.WhExport, L = window.WhLabels, IM = window.WhImport;
+  const A = window.WhApi, X = window.WhExport, L = window.WhLabels, IM = window.WhImport, Q = window.WhSearch, FR = window.WhFrames;
   const $app = document.getElementById('app');
   const $who = document.getElementById('who');
   const $flash = document.getElementById('flash');
@@ -10,7 +10,7 @@
 
   const S = {
     me: null, names: {}, staff: [], roles: [], systems: [], families: [], catMeas: [],
-    items: [], media: {}, fitments: {}, tab: 'mine', queue: 'fitment_review',
+    items: [], media: {}, fitments: {}, measurements: {}, search: Q.emptyFilters(), tab: 'mine', queue: 'fitment_review',
     filter: { q: '', status: '', worker: '' }, sort: { key: 'updated_at', dir: -1 },
     ed: null, held: null, uploads: [], lastActivity: Date.now(), importRows: null,
   };
@@ -39,7 +39,7 @@
     brand: { label: 'Brand' }, oem_aftermarket: { label: 'OEM or aftermarket', type: 'select' },
     oem_part_number: { label: 'OEM part number' }, casting_numbers: { label: 'Casting / stamped numbers', type: 'list', hint: 'Separate with commas' },
     description: { label: 'Search-friendly description', type: 'textarea', wide: true },
-    color: { label: 'Color / finish' }, material: { label: 'Material' }, quantity: { label: 'Quantity', type: 'int' },
+    color: { label: 'Color / finish', list: 'wh-finishes-ed', hint: 'e.g. Black, Chrome, Polished' }, material: { label: 'Material' }, quantity: { label: 'Quantity', type: 'int' },
     fitment_status: { label: 'Fitment status', type: 'select' }, fitment_evidence_level: { label: 'Evidence level', type: 'select' },
     fitment_evidence_source: { label: 'Evidence source', wide: true, hint: 'e.g. HD parts catalog 99456-84, test-fit on 1995 FLHTC' },
     condition_grade: { label: 'Condition grade', type: 'select' }, tested_status: { label: 'Tested', type: 'select' },
@@ -170,12 +170,13 @@
     if (has('owner')) S.roles = await A.select('wh_staff_roles', 'select=user_id,role');
   }
   async function loadItems() {
-    const [items, media, fits] = await Promise.all([
+    const [items, media, fits, meas] = await Promise.all([
       fetchAll('wh_items', 'select=*&order=updated_at.desc'),
       fetchAll('wh_media', 'select=id,item_id,slot,kind,bucket,path,position,hidden,created_at&order=created_at'),
       fetchAll('wh_fitments', 'select=*&order=created_at'),
+      fetchAll('wh_measurements', 'select=item_id,key,value,unit&order=item_id'),
     ]);
-    S.items = items; S.media = groupBy(media, 'item_id'); S.fitments = groupBy(fits, 'item_id');
+    S.items = items; S.media = groupBy(media, 'item_id'); S.fitments = groupBy(fits, 'item_id'); S.measurements = groupBy(meas, 'item_id');
   }
   const lookups = () => ({ systems: Object.fromEntries(S.systems.map(s => [s.code, s.label])), families: Object.fromEntries(S.families.map(f => [f.code, f.label])) });
 
@@ -217,9 +218,9 @@
     ['Created by', i => nameOf(i.created_by), 'created_by'],
     ['Updated', i => fmt(i.updated_at), 'updated_at'],
   ];
-  function grid(items, { emptyText = 'Nothing here yet.' } = {}) {
-    const q = S.filter.q.trim().toLowerCase();
-    let rows = items.filter(i => (!S.filter.status || i.status === S.filter.status) && (!S.filter.worker || i.created_by === S.filter.worker) &&
+  function grid(items, { emptyText = 'Nothing here yet.', quick = true } = {}) {
+    const q = quick ? S.filter.q.trim().toLowerCase() : '';
+    let rows = items.filter(i => !quick || (!S.filter.status || i.status === S.filter.status) && (!S.filter.worker || i.created_by === S.filter.worker) &&
       (!q || [i.sku, i.title, i.oem_part_number, i.location_code, i.ebay_item_id, ...(i.casting_numbers || [])].some(v => String(v || '').toLowerCase().includes(q))));
     const { key, dir } = S.sort;
     rows = rows.slice().sort((a, b) => String(a[key] ?? '').localeCompare(String(b[key] ?? ''), undefined, { numeric: true }) * dir);
@@ -265,13 +266,66 @@
   function viewMaster() {
     const counts = Object.keys(STATUS).map(k => [k, S.items.filter(i => i.status === k).length]).filter(([, n]) => n);
     const disc = discrepancies();
+    const dups = Q.duplicateGroups(S.items);
+    const results = h('div', {});
+    const showResults = () => {
+      const ctx = { fitments: S.fitments, measurements: S.measurements, families: lookups().families };
+      const found = S.items.filter(i => Q.matches(i, S.search, ctx));
+      results.replaceChildren(grid(found, { quick: false, emptyText: 'No parts match this search.' }));
+    };
+    showResults();
     return h('section', {},
       h('div', { class: 'stats' }, h('div', { class: 'stat' }, h('b', {}, S.items.length), h('span', {}, 'items in the Bible')),
         counts.map(([k, n]) => h('div', { class: 'stat' }, h('b', {}, n), h('span', {}, STATUS[k]))),
         h('div', { class: 'stat' }, h('b', {}, disc.length), h('span', {}, 'discrepancies'))),
-      h('p', {}), filterBar({ workers: true }), grid(S.items),
+      searchPanel(showResults), results,
+      dups.length ? h('div', { class: 'card mt' }, h('h3', {}, `Possible duplicates (${dups.length})`),
+        h('p', { class: 'hint' }, 'Same part number and grade, or the same title and grade. Keep one, raise its quantity, and archive the others.'),
+        dups.map(g => h('div', { class: 'mt' }, h('b', {}, g[0].oem_part_number || g[0].title || g[0].sku, ` · ${g.length} records`), grid(g, { quick: false })))) : null,
       disc.length ? h('div', { class: 'card mt' }, h('h3', {}, 'Discrepancies'),
         h('p', { class: 'hint' }, 'Published or ready items with no location or zero quantity, or published with no Shopify/eBay id.'), grid(disc)) : null);
+  }
+
+  /* Inventory search: every box narrows the list; empty boxes are ignored. */
+  function searchPanel(onChange) {
+    const F = S.search;
+    let t;
+    const set = (k, v, now) => { F[k] = v; clearTimeout(t); if (now) onChange(); else t = setTimeout(onChange, 200); };
+    const text = (k, label, attrs = {}) => h('label', { class: 'field' + (attrs.grow ? ' grow' : '') }, label,
+      h('input', { type: attrs.type || 'search', value: F[k], placeholder: attrs.ph || '', list: attrs.list || null,
+        inputmode: attrs.inputmode || null, step: attrs.type === 'number' ? 'any' : null, oninput: e => set(k, e.target.value) }));
+    const pick = (k, label, opts, anyLabel = 'Any') => h('label', { class: 'field' }, label,
+      h('select', { onchange: e => set(k, e.target.value, true) }, h('option', { value: '' }, anyLabel),
+        opts.map(([v, l]) => h('option', { value: v, selected: F[k] === v }, l))));
+    const finishes = h('datalist', { id: 'wh-finishes' }, Q.FINISHES.map(v => h('option', { value: v })));
+    const measures = Q.measureOptions(S.catMeas, Object.values(S.measurements).flat());
+    return h('div', { class: 'card search-card' }, finishes,
+      h('div', { class: 'toolbar' },
+        text('q', 'Search anything', { grow: true, ph: 'SKU, title, part #, bin, eBay #, color…' }),
+        h('button', { class: 'btn small', type: 'button', onclick: () => { S.search = Q.emptyFilters(); render(); } }, 'Clear')),
+      h('div', { class: 'toolbar' },
+        text('bin', 'Rack / shelf / tote', { ph: '100, 100-A or 100-A-1' }),
+        text('name', 'Part name', { ph: 'cam cover' }),
+        text('part', 'Part # / casting #', { ph: '25266-93B' }),
+        pick('system', 'Category', S.systems.map(s => [s.code, s.label]))),
+      h('div', { class: 'toolbar' },
+        pick('family', 'Engine family', S.families.map(f => [f.code, f.label])),
+        text('model', 'Model / platform', { ph: 'Softail, FXR, FLHTC' }),
+        text('year', 'Fits year', { type: 'number', inputmode: 'numeric', ph: '1995' }),
+        pick('side', 'Side / position', [['left', 'Left'], ['right', 'Right'], ['front', 'Front'], ['rear', 'Rear'], ['upper', 'Upper'], ['lower', 'Lower']])),
+      h('div', { class: 'toolbar' },
+        text('color', 'Color / finish', { list: 'wh-finishes', ph: 'Black, Chrome' }),
+        text('material', 'Material', { ph: 'Aluminum, steel' }),
+        pick('condition', 'Condition', Object.entries(X.CONDITION)),
+        pick('oem', 'OEM or aftermarket', OPT.oem_aftermarket)),
+      h('div', { class: 'toolbar' },
+        pick('measure', 'Size', measures, 'Pick a measurement'),
+        text('min', 'From', { type: 'number', inputmode: 'decimal' }), text('max', 'To', { type: 'number', inputmode: 'decimal' }),
+        text('priceMin', 'Price from $', { type: 'number', inputmode: 'decimal' }), text('priceMax', 'Price to $', { type: 'number', inputmode: 'decimal' }),
+        pick('status', 'Status', Object.entries(STATUS)),
+        h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: !!F.inStock, onchange: e => set('inStock', e.target.checked, true) }), 'In stock only'),
+        h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: !!F.missing, onchange: e => set('missing', e.target.checked, true) }), 'Missing grade, weight, size or bin')),
+      h('p', { class: 'hint' }, 'Parts imported from eBay with no fitment lines yet are matched on their title for family, years, color and side.'));
   }
 
   /* ---------------- editor ---------------- */
@@ -353,8 +407,10 @@
     } else if (t === 'textarea') input = h('textarea', { oninput: onchange, disabled }, v || '');
     else if (t === 'bool') return h('label', { class: 'field check' + (def.wide ? ' wide' : '') }, h('input', { type: 'checkbox', checked: !!v, onchange, disabled }), def.label);
     else input = h('input', { type: t === 'num' || t === 'int' ? 'number' : 'text', inputmode: t === 'num' ? 'decimal' : t === 'int' ? 'numeric' : null,
-      step: t === 'num' ? 'any' : t === 'int' ? '1' : null, value: t === 'list' ? (v || []).join(', ') : (v ?? ''), oninput: onchange, disabled });
-    return h('label', { class: 'field' + (def.wide ? ' wide' : '') + (key in S.ed.dirty ? ' dirty' : '') }, def.label, input, def.hint ? h('span', { class: 'hint' }, def.hint) : null);
+      step: t === 'num' ? 'any' : t === 'int' ? '1' : null, value: t === 'list' ? (v || []).join(', ') : (v ?? ''), oninput: onchange, disabled,
+      list: def.list || null });
+    const sugg = def.list ? h('datalist', { id: def.list }, Q.FINISHES.map(o => h('option', { value: o }))) : null;
+    return h('label', { class: 'field' + (def.wide ? ' wide' : '') + (key in S.ed.dirty ? ' dirty' : '') }, def.label, input, sugg, def.hint ? h('span', { class: 'hint' }, def.hint) : null);
   }
 
   let saveTimer;
@@ -527,8 +583,47 @@
       h('div', { class: 'slots' }, slots),
       S.uploads.length ? h('div', { class: 'uploads' }, S.uploads.filter(u => u.itemId === ed.item.id).map(u =>
         h('div', { class: u.error ? 'err' : '' }, `${u.name}: ${u.error || u.status}`, u.error ? h('button', { class: 'link', onclick: () => runUpload(u) }, ' Retry') : null))) : null,
+      editable ? videoFrames() : null,
       editable ? h('details', {}, h('summary', {}, 'Add photos from the eBay listing'), ebayBox,
         h('button', { class: 'btn small', onclick: () => addEbayPhotos(ebayBox.value) }, 'Add eBay photos')) : null);
+  }
+  /* Take one video of the part, then pick the sharpest stills as its photos. */
+  function videoFrames() {
+    const ed = S.ed;
+    const st = ed.frames || (ed.frames = { status: '', list: [], keepVideo: true });
+    const slotOpts = SLOTS.filter(([k]) => k !== 'video' && k !== 'sku_card');
+    const input = h('input', { type: 'file', accept: 'video/*', capture: 'environment', onchange: async e => {
+      const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+      st.list.forEach(f => URL.revokeObjectURL(f.url));
+      st.list = []; st.status = 'Reading the video…'; renderEditor(true);
+      try {
+        const frames = await FR.extractFrames(file);
+        st.list = frames.map((f, i) => ({ ...f, url: URL.createObjectURL(f.blob), pick: true,
+          slot: i === 0 ? 'overall_front' : i === 1 ? 'overall_back' : 'other' }));
+        st.video = file;
+        st.status = frames.length ? `Picked the ${frames.length} sharpest stills. Untick any you don't want and set what each one shows.` : 'No usable stills found.';
+      } catch (x) { st.status = x.message; }
+      if (S.ed === ed) renderEditor(true);
+    } });
+    const add = () => {
+      const chosen = st.list.filter(f => f.pick);
+      if (!chosen.length) return flash('Tick at least one photo.', 'err');
+      chosen.forEach((f, i) => queueUpload(f.slot, new File([f.blob], `video-still-${i + 1}.jpg`, { type: 'image/jpeg' })));
+      if (st.keepVideo && st.video) queueUpload('video', st.video);
+      st.list.forEach(f => URL.revokeObjectURL(f.url));
+      ed.frames = null; flash(`${chosen.length} photo(s) added from the video.`); renderEditor(true);
+    };
+    return h('details', { open: st.list.length > 0 || !!st.status }, h('summary', {}, 'Pull photos from a video'),
+      h('p', { class: 'hint' }, 'Film the part slowly on the grid mat: all sides, part numbers, mounts and any damage. The sharpest stills become photos.'),
+      h('span', { class: 'btn small file' }, 'Choose or take a video', input),
+      st.status ? h('p', { class: 'hint', role: 'status' }, st.status) : null,
+      st.list.length ? [
+        h('div', { class: 'frames' }, st.list.map(f => h('div', { class: 'frame' },
+          h('img', { src: f.url, alt: `Still at ${f.time.toFixed(1)} s` }),
+          h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: f.pick, onchange: e => { f.pick = e.target.checked; } }), 'Use'),
+          h('select', { onchange: e => { f.slot = e.target.value; } }, slotOpts.map(([k, l]) => h('option', { value: k, selected: f.slot === k }, l)))))),
+        h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: st.keepVideo, onchange: e => { st.keepVideo = e.target.checked; } }), 'Also keep the video'),
+        h('button', { class: 'btn primary', onclick: add }, 'Add picked photos')] : null);
   }
   async function hidePhoto(m) {
     if (!await confirmDialog('Hide this photo?', 'It stays in storage and the history, but will not be used for listings.', 'Hide')) return;
@@ -626,17 +721,18 @@
     } catch (e) { err(e); }
   }
 
-  const LOC_RE = /^WH(\d{1,2})-R(\d{1,2})-S(\d{1,2})-B(\d{1,2})$/i;
+  // Rack-shelf-tote: 100-A-1, or 100-A-X for a large part on the shelf with no tote.
+  const LOC_RE = /^(\d{1,4})\s*-\s*([A-Z])\s*-\s*(\d{1,2}|X)$/i;
   async function ensureLocation(code) {
     const m = String(code).trim().toUpperCase().match(LOC_RE);
-    if (!m) throw new Error('Location must look like WH1-R03-S02-B07.');
-    return A.rpc('wh_upsert_location', { p_warehouse: 'WH' + Number(m[1]), p_row: +m[2], p_shelf: +m[3], p_bin: +m[4] });
+    if (!m || +m[1] < 1 || (m[3] !== 'X' && +m[3] < 1)) throw new Error('Location must look like 100-A-1 (rack-shelf-tote), or 100-A-X for a large part.');
+    return A.rpc('wh_upsert_location', { p_rack: +m[1], p_shelf: m[2], p_tote: m[3] === 'X' ? 'X' : String(+m[3]) });
   }
   function locationCard() {
     const ed = S.ed, can = has('intake') || has('fulfillment');
     // Typed text lives on the editor so a redraw (e.g. a photo finishing) doesn't wipe it.
     const loc = ed.locDraft || (ed.locDraft = { code: '', reason: '' });
-    const input = h('input', { type: 'text', placeholder: 'Scan bin label or type WH1-R03-S02-B07', autocapitalize: 'characters', value: loc.code,
+    const input = h('input', { type: 'text', placeholder: 'Scan bin label or type 100-A-1 (100-A-X if large)', autocapitalize: 'characters', value: loc.code,
       oninput: e => { loc.code = e.target.value; },
       onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); move(); } } });
     const reason = h('input', { type: 'text', placeholder: 'Reason (optional)', value: loc.reason, oninput: e => { loc.reason = e.target.value; } });
@@ -849,8 +945,10 @@
     setTimeout(() => { window.print(); document.body.classList.remove('printing'); }, 150);
   }
   function viewLabels() {
-    const num = (v, p) => h('input', { type: 'number', min: 1, max: 99, value: v, placeholder: p });
-    const wh = h('input', { type: 'text', value: 'WH1' }), r1 = num(1), r2 = num(1), s1 = num(1), s2 = num(4), b1 = num(1), b2 = num(8);
+    const num = (v, max = 99) => h('input', { type: 'number', min: 1, max, value: v });
+    const letter = v => h('input', { type: 'text', value: v, maxlength: 1, autocapitalize: 'characters' });
+    const r1 = num(100, 9999), r2 = num(100, 9999), s1 = letter('A'), s2 = letter('D'), b1 = num(1), b2 = num(5);
+    const big = h('input', { type: 'checkbox', checked: true });
     const locList = h('div', { class: 'grid-wrap' }, h('p', { class: 'empty' }, 'Loading…'));
     A.select('wh_locations', 'select=code,label,active&order=code').then(locs => {
       const count = groupBy(S.items.filter(i => i.location_code && !['shipped', 'installed', 'archived'].includes(i.status)), 'location_code');
@@ -871,14 +969,22 @@
             await loadItems(); if (skus.length) printLabels(skus, 'sku');
           } }, 'Create blank parts + print cards') : null)),
       h('div', { class: 'card' }, h('h2', {}, 'Bin labels'), h('p', { class: 'hint' }, 'Creates the locations if they don’t exist, then prints a label per bin (max 200).'),
-        h('div', { class: 'fields' }, h('label', { class: 'field' }, 'Warehouse', wh), h('label', { class: 'field' }, 'Rows from', r1), h('label', { class: 'field' }, 'to', r2),
-          h('label', { class: 'field' }, 'Shelves from', s1), h('label', { class: 'field' }, 'to', s2), h('label', { class: 'field' }, 'Bins from', b1), h('label', { class: 'field' }, 'to', b2)),
+        h('div', { class: 'fields' }, h('label', { class: 'field' }, 'Racks from', r1), h('label', { class: 'field' }, 'to', r2),
+          h('label', { class: 'field' }, 'Shelves from', s1), h('label', { class: 'field' }, 'to', s2), h('label', { class: 'field' }, 'Totes from', b1), h('label', { class: 'field' }, 'to', b2),
+          h('label', { class: 'field check' }, big, 'Also an X spot per shelf for large parts')),
+        h('p', { class: 'hint' }, 'Codes read rack-shelf-tote: 100-A-1. Large parts on the shelf itself: 100-A-X.'),
         h('button', { class: 'btn primary', onclick: async () => {
           const codes = [];
-          for (let r = +r1.value; r <= +r2.value; r++) for (let s = +s1.value; s <= +s2.value; s++) for (let b = +b1.value; b <= +b2.value; b++) codes.push([r, s, b]);
-          if (!codes.length || codes.length > 200) return flash('Choose between 1 and 200 bins.', 'err');
+          const a = s1.value.trim().toUpperCase(), z = s2.value.trim().toUpperCase();
+          if (!/^[A-Z]$/.test(a) || !/^[A-Z]$/.test(z) || z < a) return flash('Shelves are letters, like A to D.', 'err');
+          for (let r = +r1.value; r <= +r2.value; r++) for (let c = a.charCodeAt(0); c <= z.charCodeAt(0); c++) {
+            const s = String.fromCharCode(c);
+            for (let b = +b1.value; b <= +b2.value; b++) codes.push([r, s, String(b)]);
+            if (big.checked) codes.push([r, s, 'X']);
+          }
+          if (!codes.length || codes.length > 200) return flash('Choose between 1 and 200 labels.', 'err');
           const out = [];
-          try { for (const [r, s, b] of codes) out.push(await A.rpc('wh_upsert_location', { p_warehouse: wh.value.trim().toUpperCase(), p_row: r, p_shelf: s, p_bin: b })); } catch (e) { return err(e); }
+          try { for (const [r, s, b] of codes) out.push(await A.rpc('wh_upsert_location', { p_rack: r, p_shelf: s, p_tote: b })); } catch (e) { return err(e); }
           printLabels(out, 'bin'); render();
         } }, 'Create & print bin labels')),
       h('div', { class: 'card' }, h('h2', {}, 'Locations'), locList));

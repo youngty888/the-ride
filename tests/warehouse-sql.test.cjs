@@ -73,8 +73,16 @@ before(async () => {
   await rpc('owner', 'wh_set_staff', { p_email: 'intake2@test.local', p_display_name: 'Maria', p_roles: ['intake'] });
   await rpc('owner', 'wh_set_staff', { p_email: 'reviewer@test.local', p_display_name: 'Rev', p_roles: ['fitment_reviewer'] });
   await rpc('owner', 'wh_set_staff', { p_email: 'approver@test.local', p_display_name: 'App', p_roles: ['listing_approver', 'fulfillment'] });
-  await rpc('owner', 'wh_upsert_location', { p_warehouse: 'WH1', p_row: 3, p_shelf: 2, p_bin: 7 });
-  await rpc('owner', 'wh_upsert_location', { p_warehouse: 'WH1', p_row: 1, p_shelf: 1, p_bin: 1 });
+  await rpc('owner', 'wh_upsert_location', { p_rack: 100, p_shelf: 'A', p_tote: '1' });
+  await rpc('owner', 'wh_upsert_location', { p_rack: 100, p_shelf: 'b', p_tote: 'x' });
+});
+
+test('locations read rack-shelf-tote; X is a shelf spot for large parts', { skip }, async () => {
+  assert.equal(await rpc('owner', 'wh_upsert_location', { p_rack: 101, p_shelf: 'c', p_tote: '05' }), '101-C-5');
+  assert.equal(await rpc('owner', 'wh_upsert_location', { p_rack: 101, p_shelf: 'C', p_tote: '5' }), '101-C-5');
+  assert.equal(await rpc('owner', 'wh_upsert_location', { p_rack: 101, p_shelf: 'C', p_tote: 'X' }), '101-C-X');
+  await rejects(rpc('owner', 'wh_upsert_location', { p_rack: 101, p_shelf: 'CC', p_tote: '1' }), /wh_locations|check/i);
+  await rejects(rpc('owner', 'wh_upsert_location', { p_rack: 101, p_shelf: 'C', p_tote: '0' }), /wh_locations|check/i);
 });
 
 const newItem = async (user = 'intake', fields = {}) => {
@@ -148,7 +156,7 @@ async function readyItem(opts = {}) {
     shipping_class: 'small_parcel', asking_price: 149.99, fitment_status: 'verified_exact',
     fitment_evidence_level: opts.evidence || 'part_number_match', fitment_evidence_source: 'HD parts catalog 1984-1999',
   });
-  await rpc('intake', 'wh_move_item', { p_item: item.id, p_to_code: 'WH1-R03-S02-B07', p_reason: 'intake' });
+  await rpc('intake', 'wh_move_item', { p_item: item.id, p_to_code: '100-A-1', p_reason: 'intake' });
   for (const s of ['sku_card', 'overall_front', 'overall_back', 'part_number']) await photo(item, s);
   await photo(item, 'overall_front', 'wh-marketplace');
   const cur = (await as('intake', 'select * from public.wh_items where id = $1', [item.id]))[0];
@@ -240,7 +248,7 @@ test('eBay-imported part reuses eBay photos: only a SKU-card photo and location 
     fitment_status: 'verified_exact', fitment_evidence_level: 'part_number_match', fitment_evidence_source: 'HD catalog' } })).item;
   await rejects(rpc('intake', 'wh_transition', { p_item: item.id, p_to: 'fitment_review' }), /photo: sku_card; warehouse location$/);
   await photo(item, 'sku_card');
-  await rpc('intake', 'wh_move_item', { p_item: item.id, p_to_code: 'WH1-R01-S01-B01' });
+  await rpc('intake', 'wh_move_item', { p_item: item.id, p_to_code: '100-B-X' });
   cur = (await as('intake', 'select * from public.wh_items where id = $1', [item.id]))[0];
   await rpc('intake', 'wh_save_fitments', { p_item: item.id, p_expected_version: cur.version, p_rows: [{ engine_family: 'evolution', start_year: 1993, end_year: 1998 }] });
   await rpc('intake', 'wh_transition', { p_item: item.id, p_to: 'fitment_review' });
@@ -270,12 +278,12 @@ test('fitment is locked after review and media paths must belong to the item', {
 
 test('moves are logged with from, to, who and when', { skip }, async () => {
   const item = await newItem();
-  await rpc('intake', 'wh_move_item', { p_item: item.id, p_to_code: 'WH1-R01-S01-B01' });
-  await rpc('intake2', 'wh_move_item', { p_item: item.id, p_to_code: 'WH1-R03-S02-B07', p_reason: 'reshelved' });
+  await rpc('intake', 'wh_move_item', { p_item: item.id, p_to_code: '100-B-X' });
+  await rpc('intake2', 'wh_move_item', { p_item: item.id, p_to_code: '100-A-1', p_reason: 'reshelved' });
   const moves = await as('owner', 'select from_code, to_code, moved_by from public.wh_moves where item_id = $1 order by id', [item.id]);
   assert.deepEqual(moves, [
-    { from_code: null, to_code: 'WH1-R01-S01-B01', moved_by: U.intake },
-    { from_code: 'WH1-R01-S01-B01', to_code: 'WH1-R03-S02-B07', moved_by: U.intake2 },
+    { from_code: null, to_code: '100-B-X', moved_by: U.intake },
+    { from_code: '100-B-X', to_code: '100-A-1', moved_by: U.intake2 },
   ]);
   await rejects(rpc('intake', 'wh_move_item', { p_item: item.id, p_to_code: 'WH9-R99-S99-B99' }), /Unknown or inactive location/);
 });

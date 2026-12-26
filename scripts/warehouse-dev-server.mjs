@@ -50,7 +50,7 @@ async function setup() {
     await db.query(`select public.wh_set_staff('tyler@test.local','Tyler', array['owner','intake','listing_approver','fulfillment'])`);
     await db.query(`select public.wh_set_staff('jake@test.local','Jake', array['intake'])`);
     await db.query(`select public.wh_set_staff('rev@test.local','Rev', array['fitment_reviewer'])`);
-    await db.query(`select public.wh_upsert_location('WH1',3,2,7)`);
+    await db.query(`select public.wh_upsert_location(100,'A','1')`);
   });
 }
 
