@@ -14,7 +14,7 @@ function page(rpc) {
     append(...a) { this.kids.push(...a.filter(x => typeof x === 'object')); } };
   const form = { hidden: false, submits: 0, addEventListener() { this.submits++; } };
   const els = { mtSite: {}, mtSignView: {}, mtSignForm: form, mtSignIntro: intro };
-  const ctx = { PHONE: '+15209995691', waiver: {}, rpc, msg() {}, loadWaiver() {}, setupWaiver: () => ({}), $: id => els[id],
+  const ctx = { PHONE: '+15208693374', waiver: {}, rpc, msg() {}, loadWaiver() {}, setupWaiver: () => ({}), $: id => els[id],
     document: { createElement: tag => ({ tag, on: {}, addEventListener(t, f) { this.on[t] = f; } }) } };
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
@@ -28,7 +28,7 @@ test('no signal: says so, keeps call and text, and Try again shows the form', as
   assert.match(intro.text, /could not load/);
   assert.doesNotMatch(intro.text, /not valid/);
   assert.equal(form.hidden, true);
-  assert.deepEqual(intro.kids.map(k => k.href || k.textContent), ['tel:+15209995691', 'sms:+15209995691', 'Try again']);
+  assert.deepEqual(intro.kids.map(k => k.href || k.textContent), ['tel:+15208693374', 'sms:+15208693374', 'Try again']);
   fail = false;
   await intro.kids[2].on.click();
   await new Promise(r => setImmediate(r));

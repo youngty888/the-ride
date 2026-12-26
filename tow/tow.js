@@ -5,13 +5,13 @@
    ?sign=<token> opens the waiver alone, for calls the crew took by phone. */
 (function () {
   'use strict';
-  const PHONE = '+15209995691';   // Moto Tow line, 520-999-5691. Empty hides the call button.
+  const PHONE = '+15208693374';   // Moto Tow line, 520-869-3374. Empty hides the call button.
   const $ = id => document.getElementById(id);
   const C = window.TowCalc;
   const cfg = window.SICC_RIDE_SUPABASE || {};
   let waiver = null;
 
-  function msg(t) { const m = $('mtMsg'); m.textContent = t || ''; m.hidden = !t; m.onclick = () => { m.hidden = true; }; if (t && !t.includes('520-999-5691')) setTimeout(() => { if (m.textContent === t) m.hidden = true; }, 8000); }
+  function msg(t) { const m = $('mtMsg'); m.textContent = t || ''; m.hidden = !t; m.onclick = () => { m.hidden = true; }; if (t && !t.includes('520-869-3374')) setTimeout(() => { if (m.textContent === t) m.hidden = true; }, 8000); }
 
   // token: a signed-in rider's access token, or nothing for a guest.
   async function rpc(fn, args, token) {
@@ -27,7 +27,7 @@
 
   // A send with no answer: the browser's own words ("Failed to fetch") mean
   // nothing to a stranded rider, and the request may or may not have arrived.
-  const sendError = err => err.status ? err.message : 'We could not confirm that went through. Check your signal, and call or text 520-999-5691 before sending again.';
+  const sendError = err => err.status ? err.message : 'We could not confirm that went through. Check your signal, and call or text 520-869-3374 before sending again.';
 
   // ---------- signed-in RIDE rider ----------
   // Same sign-in the RIDE app keeps on this site (auth-guard.js). A refreshed
@@ -137,7 +137,7 @@
   // If the waiver will not load nobody can book online, so give the number to
   // tap and a way to try again without losing what was typed.
   function waiverFailed(box) {
-    box.textContent = 'The waiver could not load. Call or text us to book: 520-999-5691\n';
+    box.textContent = 'The waiver could not load. Call or text us to book: 520-869-3374\n';
     const add = (tag, text, props) => { const el = Object.assign(document.createElement(tag), { className: 'mt-linkbtn', textContent: text }, props); box.append(el, ' \u00a0 '); return el; };
     add('a', 'Call us', { href: `tel:${PHONE}` });
     add('a', 'Text us', { href: `sms:${PHONE}` });
@@ -192,7 +192,7 @@
       const fd = new FormData(f); const p = Object.fromEntries(fd);
       const need = missing(f, !sig.empty());
       if (need) { const [text, el] = need; msg(text); el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); return; }
-      if (!waiver) { msg('The waiver did not load. Call or text us: 520-999-5691.'); return; }
+      if (!waiver) { msg('The waiver did not load. Call or text us: 520-869-3374.'); return; }
       p.to_shop = f.to_shop.checked; p.ride_along = f.ride_along.checked; p.agree = true;
       p.vehicle_runs = p.vehicle_runs === '' ? null : p.vehicle_runs === 'true';
       p.signature = sig.png(); p.waiver_version = waiver.version;
@@ -225,7 +225,7 @@
       const intro = $('mtSignIntro');
       f.hidden = true; intro.textContent = 'Loading your tow…';
       try { info = await rpc('shop_tow_sign_info', { p_token: token }); } catch {
-        intro.textContent = 'We could not load your tow. Check your signal, or call or text us: 520-999-5691\n';
+        intro.textContent = 'We could not load your tow. Check your signal, or call or text us: 520-869-3374\n';
         const add = (tag, text, props) => { const el = Object.assign(document.createElement(tag), { className: 'mt-linkbtn', textContent: text }, props); intro.append(el, ' \u00a0 '); return el; };
         add('a', 'Call us', { href: `tel:${PHONE}` });
         add('a', 'Text us', { href: `sms:${PHONE}` });
@@ -240,7 +240,7 @@
     f.addEventListener('submit', async e => {
       e.preventDefault();
       if (sig.empty()) { msg('Sign in the white box.'); return; }
-      if (!waiver) { msg('The waiver did not load. Call or text us: 520-999-5691.'); return; }
+      if (!waiver) { msg('The waiver did not load. Call or text us: 520-869-3374.'); return; }
       const b = f.querySelector('button[type=submit]'); b.disabled = true;
       try {
         await rpc('shop_tow_sign', { p_token: token, p_name: f.waiver_name.value, p_signature: sig.png(), p_version: waiver.version });
@@ -251,7 +251,7 @@
   }
 
   function init() {
-    if (PHONE) { $('mtCall').href = `tel:${PHONE}`; $('mtCall').textContent = 'Call or text 520-999-5691'; $('mtCall').hidden = false; }
+    if (PHONE) { $('mtCall').href = `tel:${PHONE}`; $('mtCall').textContent = 'Call or text 520-869-3374'; $('mtCall').hidden = false; }
     loadWaiver();
     const token = new URLSearchParams(location.search).get('sign');
     if (token) initSign(token); else initBooking();

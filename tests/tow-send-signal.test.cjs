@@ -22,7 +22,7 @@ function load() {
 test('no answer: plain words and the number, and it does not disappear', () => {
   const { ctx, box, timers } = load();
   ctx.msg(ctx.sendError(new TypeError('Failed to fetch')));
-  assert.match(box.textContent, /could not confirm.*520-999-5691 before sending again/);
+  assert.match(box.textContent, /could not confirm.*520-869-3374 before sending again/);
   assert.equal(box.hidden, false);
   assert.equal(timers.length, 0);
 });
