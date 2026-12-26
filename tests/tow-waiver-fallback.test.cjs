@@ -16,15 +16,15 @@ test('a failed waiver shows call and text links, and Try again loads it', async 
   let fail = true;
   const warn = { hidden: true };
   const ctx = {
-    PHONE: '+15209995691', waiver: null,
+    PHONE: '+15208693374', waiver: null,
     document: { createElement: el, querySelectorAll: sel => sel === '[data-waiver-warn]' ? [warn] : [box] },
     rpc: async () => { if (fail) throw new Error('down'); return { body: 'WAIVER TEXT', version: '1' }; },
   };
   vm.createContext(ctx);
   vm.runInContext(fn('  // If the waiver will not load', '  // ---------- booking ----------'), ctx);
   await ctx.loadWaiver();
-  assert.match(box.text, /could not load[\s\S]*520-999-5691/);
-  assert.deepEqual(box.kids.map(k => k.href || k.textContent), ['tel:+15209995691', 'sms:+15209995691', 'Try again']);
+  assert.match(box.text, /could not load[\s\S]*520-869-3374/);
+  assert.deepEqual(box.kids.map(k => k.href || k.textContent), ['tel:+15208693374', 'sms:+15208693374', 'Try again']);
   assert.equal(warn.hidden, false);
   fail = false;
   await box.kids[2].on.click();
