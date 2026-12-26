@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-16",
+  "updated": "2026-12-25",
   "note": "Only confirmed events go here. Each needs a source link. Past events hide themselves.",
   "events": [
     {
@@ -201,6 +201,14 @@
       "start": "2027-01-25",
       "end": "2027-02-14",
       "source": "https://www.visittucson.org/tucson-gem-mineral-fossil-showcase/gem-show-faqs/"
+    },
+    {
+      "id": "hd-tucson-swap-meet-2027",
+      "title": "Harley-Davidson of Tucson Swap Meet - Sat Jan 23, 2027, 9am-1pm",
+      "detail": "Parts and bike swap meet at the dealership. Expect extra motorcycle traffic nearby.",
+      "start": "2027-01-16",
+      "end": "2027-01-23",
+      "source": "https://www.tucsonharley.com/events"
     },
     {
       "id": "tucson-rodeo-parade-2027",
