@@ -158,3 +158,8 @@ table.grid { width: 100%; border-collapse: collapse; font-size: .88rem; }
 }
 .mt { margin-top: 1rem; }
 .loc-code { font-size: 1.3rem; font-weight: 700; }
+
+/* stills pulled from a video */
+.frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .5rem; margin: .5rem 0; }
+.frame { display: flex; flex-direction: column; gap: .25rem; }
+.frame img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: .4rem; }

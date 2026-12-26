@@ -34,6 +34,9 @@ No existing Ride file is changed. Nothing is linked from the rider app.
 - **Exports:** master workbook (sheets for all, drafts, each queue, published, sold, discrepancies and each worker),
   worker workbook, missing-info / fitment / location reports, and the **Shopify CSV (always Draft,
   handle = SKU, never oversold)**. Every export is logged with who, when, rows and a hash.
+- **Photos from a video:** in a part's Photos card, "Pull photos from a video" reads a short phone video in the
+  browser, keeps the 8 sharpest stills, and staff tick the ones to keep and say what each shows. They upload like any
+  photo. Nothing leaves the phone before that. (Filling in the part's fields from the video is the next step.)
 - **Search (All inventory):** rack, shelf or tote, part name, part # or casting #, category, engine family, model,
   fits year, side, color or finish, material, condition, OEM or aftermarket, size range, price range, status, in stock,
   and parts still missing a grade, weight, size or location. A duplicates list groups records with the same part number

@@ -2,7 +2,7 @@
    innerHTML with data), and every permission is re-checked by the database. */
 (function () {
   'use strict';
-  const A = window.WhApi, X = window.WhExport, L = window.WhLabels, IM = window.WhImport, Q = window.WhSearch;
+  const A = window.WhApi, X = window.WhExport, L = window.WhLabels, IM = window.WhImport, Q = window.WhSearch, FR = window.WhFrames;
   const $app = document.getElementById('app');
   const $who = document.getElementById('who');
   const $flash = document.getElementById('flash');
@@ -583,8 +583,47 @@
       h('div', { class: 'slots' }, slots),
       S.uploads.length ? h('div', { class: 'uploads' }, S.uploads.filter(u => u.itemId === ed.item.id).map(u =>
         h('div', { class: u.error ? 'err' : '' }, `${u.name}: ${u.error || u.status}`, u.error ? h('button', { class: 'link', onclick: () => runUpload(u) }, ' Retry') : null))) : null,
+      editable ? videoFrames() : null,
       editable ? h('details', {}, h('summary', {}, 'Add photos from the eBay listing'), ebayBox,
         h('button', { class: 'btn small', onclick: () => addEbayPhotos(ebayBox.value) }, 'Add eBay photos')) : null);
+  }
+  /* Take one video of the part, then pick the sharpest stills as its photos. */
+  function videoFrames() {
+    const ed = S.ed;
+    const st = ed.frames || (ed.frames = { status: '', list: [], keepVideo: true });
+    const slotOpts = SLOTS.filter(([k]) => k !== 'video' && k !== 'sku_card');
+    const input = h('input', { type: 'file', accept: 'video/*', capture: 'environment', onchange: async e => {
+      const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+      st.list.forEach(f => URL.revokeObjectURL(f.url));
+      st.list = []; st.status = 'Reading the video…'; renderEditor(true);
+      try {
+        const frames = await FR.extractFrames(file);
+        st.list = frames.map((f, i) => ({ ...f, url: URL.createObjectURL(f.blob), pick: true,
+          slot: i === 0 ? 'overall_front' : i === 1 ? 'overall_back' : 'other' }));
+        st.video = file;
+        st.status = frames.length ? `Picked the ${frames.length} sharpest stills. Untick any you don't want and set what each one shows.` : 'No usable stills found.';
+      } catch (x) { st.status = x.message; }
+      if (S.ed === ed) renderEditor(true);
+    } });
+    const add = () => {
+      const chosen = st.list.filter(f => f.pick);
+      if (!chosen.length) return flash('Tick at least one photo.', 'err');
+      chosen.forEach((f, i) => queueUpload(f.slot, new File([f.blob], `video-still-${i + 1}.jpg`, { type: 'image/jpeg' })));
+      if (st.keepVideo && st.video) queueUpload('video', st.video);
+      st.list.forEach(f => URL.revokeObjectURL(f.url));
+      ed.frames = null; flash(`${chosen.length} photo(s) added from the video.`); renderEditor(true);
+    };
+    return h('details', { open: st.list.length > 0 || !!st.status }, h('summary', {}, 'Pull photos from a video'),
+      h('p', { class: 'hint' }, 'Film the part slowly on the grid mat: all sides, part numbers, mounts and any damage. The sharpest stills become photos.'),
+      h('span', { class: 'btn small file' }, 'Choose or take a video', input),
+      st.status ? h('p', { class: 'hint', role: 'status' }, st.status) : null,
+      st.list.length ? [
+        h('div', { class: 'frames' }, st.list.map(f => h('div', { class: 'frame' },
+          h('img', { src: f.url, alt: `Still at ${f.time.toFixed(1)} s` }),
+          h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: f.pick, onchange: e => { f.pick = e.target.checked; } }), 'Use'),
+          h('select', { onchange: e => { f.slot = e.target.value; } }, slotOpts.map(([k, l]) => h('option', { value: k, selected: f.slot === k }, l)))))),
+        h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: st.keepVideo, onchange: e => { st.keepVideo = e.target.checked; } }), 'Also keep the video'),
+        h('button', { class: 'btn primary', onclick: add }, 'Add picked photos')] : null);
   }
   async function hidePhoto(m) {
     if (!await confirmDialog('Hide this photo?', 'It stays in storage and the history, but will not be used for listings.', 'Hide')) return;
