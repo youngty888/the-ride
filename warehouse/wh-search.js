@@ -107,8 +107,10 @@
     if (f.inStock && !(Number(item.quantity) > 0)) return false;
     if (f.missing && missingBasics(item).length === 0) return false;
 
-    const bin = low(f.bin).trim();
-    if (bin && !low(item.location_code).startsWith(bin) && !low(item.location_code).includes(bin)) return false;
+    // 100 finds the whole rack, 100-A the shelf, 100-A-1 one tote (never 100-A-10).
+    const bin = low(f.bin).replace(/\s+/g, '').replace(/-+$/, '');
+    const loc = low(item.location_code);
+    if (bin && loc !== bin && !loc.startsWith(bin + '-')) return false;
 
     const name = low(f.name).trim();
     if (name && !name.split(/\s+/).every(w => low([item.title, item.description, item.brand].join(' ')).includes(w))) return false;

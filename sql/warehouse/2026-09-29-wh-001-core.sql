@@ -105,18 +105,17 @@ insert into public.wh_category_measurements (system_code, key, label, unit) valu
 on conflict do nothing;
 
 -- ---------------------------------------------------------------- locations
+-- Rack-shelf-tote, the way Tyler numbers the warehouse: 100-A-1 is rack 100, shelf A, tote 1.
+-- Large parts that sit on the shelf with no tote use X: 100-A-X.
 create table if not exists public.wh_locations (
-  warehouse text not null check (warehouse ~ '^WH[0-9]{1,2}$'),
-  row_no int not null check (row_no between 1 and 99),
-  shelf_no int not null check (shelf_no between 1 and 99),
-  bin_no int not null check (bin_no between 1 and 99),
-  code text generated always as (
-    warehouse || '-R' || lpad(row_no::text, 2, '0') || '-S' || lpad(shelf_no::text, 2, '0') || '-B' || lpad(bin_no::text, 2, '0')
-  ) stored primary key,
+  rack int not null check (rack between 1 and 9999),
+  shelf text not null check (shelf ~ '^[A-Z]$'),
+  tote text not null check (tote ~ '^([1-9][0-9]?|X)$'),
+  code text generated always as (rack::text || '-' || shelf || '-' || tote) stored primary key,
   label text,
   active boolean not null default true,
   created_at timestamptz not null default now(),
-  unique (warehouse, row_no, shelf_no, bin_no)
+  unique (rack, shelf, tote)
 );
 
 -- ---------------------------------------------------------------- items (the Bible)
@@ -609,16 +608,17 @@ begin
   update public.wh_media set hidden = p_hidden where id = p_id;
 end $$;
 
-create or replace function public.wh_upsert_location(p_warehouse text, p_row int, p_shelf int, p_bin int, p_label text default null)
+-- p_tote is a tote number (1-99) or X for a large part on the shelf itself.
+create or replace function public.wh_upsert_location(p_rack int, p_shelf text, p_tote text, p_label text default null)
 returns text language plpgsql security definer set search_path = public, pg_temp as $$
-declare c text;
+declare c text; t text := upper(trim(p_tote)); s text := upper(trim(p_shelf));
 begin
   perform public.wh_require(public.wh_is_staff(), 'Warehouse staff only.');
-  insert into public.wh_locations (warehouse, row_no, shelf_no, bin_no, label)
-  values (upper(p_warehouse), p_row, p_shelf, p_bin, p_label)
-  on conflict (warehouse, row_no, shelf_no, bin_no) do nothing;
-  select code into c from public.wh_locations
-  where warehouse = upper(p_warehouse) and row_no = p_row and shelf_no = p_shelf and bin_no = p_bin;
+  if t ~ '^0*[1-9][0-9]?$' then t := (t::int)::text; end if;
+  insert into public.wh_locations (rack, shelf, tote, label)
+  values (p_rack, s, t, p_label)
+  on conflict (rack, shelf, tote) do nothing;
+  select code into c from public.wh_locations where rack = p_rack and shelf = s and tote = t;
   return c;
 end $$;
 

@@ -8,7 +8,7 @@ const Q = globalThis.WhSearch;
 const evoCover = {
   id: 'a', sku: 'SIC-000001', status: 'published', title: 'Harley Evolution Big Twin Chrome Cam Cover', description: '',
   oem_part_number: '25214-86', casting_numbers: ['25214-86'], system_code: 'engine', condition_grade: 'good', oem_aftermarket: 'oem',
-  color: 'Chrome', material: 'Aluminum', quantity: 1, asking_price: '52', location_code: 'WH1-R03-S02-B07',
+  color: 'Chrome', material: 'Aluminum', quantity: 1, asking_price: '52', location_code: '100-A-1',
   bare_length_in: 6.5, bare_width_in: 4, bare_height_in: 2, weight_oz: 14,
 };
 const shovelCaliper = {
@@ -18,7 +18,7 @@ const shovelCaliper = {
 };
 const rotor = {
   id: 'c', sku: 'SIC-000003', status: 'listing_review', title: 'Rear brake rotor 11.5 in', description: 'Right side',
-  system_code: 'brakes', condition_grade: 'fair', color: 'Black', quantity: 0, asking_price: '35', location_code: 'WH1-R10-S01-B01',
+  system_code: 'brakes', condition_grade: 'fair', color: 'Black', quantity: 0, asking_price: '35', location_code: '100-A-10',
   bare_length_in: 11.5, bare_width_in: 11.5, bare_height_in: 0.3, weight_oz: 40,
 };
 const items = [evoCover, shovelCaliper, rotor];
@@ -35,8 +35,10 @@ test('empty search shows everything', () => {
 });
 
 test('bin search matches a whole row or one bin', () => {
-  assert.deepEqual(find({ bin: 'wh1-r03' }), ['a']);
-  assert.deepEqual(find({ bin: 'WH1-R10-S01-B01' }), ['c']);
+  assert.deepEqual(find({ bin: '100' }), ['a', 'c']);
+  assert.deepEqual(find({ bin: '100-a-1' }), ['a']);
+  assert.deepEqual(find({ bin: '100-A-10' }), ['c']);
+  assert.deepEqual(find({ bin: '10' }), []);
 });
 
 test('name, part number and casting number', () => {

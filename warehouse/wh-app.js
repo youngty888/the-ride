@@ -304,7 +304,7 @@
         text('q', 'Search anything', { grow: true, ph: 'SKU, title, part #, bin, eBay #, color…' }),
         h('button', { class: 'btn small', type: 'button', onclick: () => { S.search = Q.emptyFilters(); render(); } }, 'Clear')),
       h('div', { class: 'toolbar' },
-        text('bin', 'Bin / location', { ph: 'WH1-R03 or WH1-R03-S02-B07' }),
+        text('bin', 'Rack / shelf / tote', { ph: '100, 100-A or 100-A-1' }),
         text('name', 'Part name', { ph: 'cam cover' }),
         text('part', 'Part # / casting #', { ph: '25266-93B' }),
         pick('system', 'Category', S.systems.map(s => [s.code, s.label]))),
@@ -682,17 +682,18 @@
     } catch (e) { err(e); }
   }
 
-  const LOC_RE = /^WH(\d{1,2})-R(\d{1,2})-S(\d{1,2})-B(\d{1,2})$/i;
+  // Rack-shelf-tote: 100-A-1, or 100-A-X for a large part on the shelf with no tote.
+  const LOC_RE = /^(\d{1,4})\s*-\s*([A-Z])\s*-\s*(\d{1,2}|X)$/i;
   async function ensureLocation(code) {
     const m = String(code).trim().toUpperCase().match(LOC_RE);
-    if (!m) throw new Error('Location must look like WH1-R03-S02-B07.');
-    return A.rpc('wh_upsert_location', { p_warehouse: 'WH' + Number(m[1]), p_row: +m[2], p_shelf: +m[3], p_bin: +m[4] });
+    if (!m || +m[1] < 1 || (m[3] !== 'X' && +m[3] < 1)) throw new Error('Location must look like 100-A-1 (rack-shelf-tote), or 100-A-X for a large part.');
+    return A.rpc('wh_upsert_location', { p_rack: +m[1], p_shelf: m[2], p_tote: m[3] === 'X' ? 'X' : String(+m[3]) });
   }
   function locationCard() {
     const ed = S.ed, can = has('intake') || has('fulfillment');
     // Typed text lives on the editor so a redraw (e.g. a photo finishing) doesn't wipe it.
     const loc = ed.locDraft || (ed.locDraft = { code: '', reason: '' });
-    const input = h('input', { type: 'text', placeholder: 'Scan bin label or type WH1-R03-S02-B07', autocapitalize: 'characters', value: loc.code,
+    const input = h('input', { type: 'text', placeholder: 'Scan bin label or type 100-A-1 (100-A-X if large)', autocapitalize: 'characters', value: loc.code,
       oninput: e => { loc.code = e.target.value; },
       onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); move(); } } });
     const reason = h('input', { type: 'text', placeholder: 'Reason (optional)', value: loc.reason, oninput: e => { loc.reason = e.target.value; } });
@@ -905,8 +906,10 @@
     setTimeout(() => { window.print(); document.body.classList.remove('printing'); }, 150);
   }
   function viewLabels() {
-    const num = (v, p) => h('input', { type: 'number', min: 1, max: 99, value: v, placeholder: p });
-    const wh = h('input', { type: 'text', value: 'WH1' }), r1 = num(1), r2 = num(1), s1 = num(1), s2 = num(4), b1 = num(1), b2 = num(8);
+    const num = (v, max = 99) => h('input', { type: 'number', min: 1, max, value: v });
+    const letter = v => h('input', { type: 'text', value: v, maxlength: 1, autocapitalize: 'characters' });
+    const r1 = num(100, 9999), r2 = num(100, 9999), s1 = letter('A'), s2 = letter('D'), b1 = num(1), b2 = num(5);
+    const big = h('input', { type: 'checkbox', checked: true });
     const locList = h('div', { class: 'grid-wrap' }, h('p', { class: 'empty' }, 'Loading…'));
     A.select('wh_locations', 'select=code,label,active&order=code').then(locs => {
       const count = groupBy(S.items.filter(i => i.location_code && !['shipped', 'installed', 'archived'].includes(i.status)), 'location_code');
@@ -927,14 +930,22 @@
             await loadItems(); if (skus.length) printLabels(skus, 'sku');
           } }, 'Create blank parts + print cards') : null)),
       h('div', { class: 'card' }, h('h2', {}, 'Bin labels'), h('p', { class: 'hint' }, 'Creates the locations if they don’t exist, then prints a label per bin (max 200).'),
-        h('div', { class: 'fields' }, h('label', { class: 'field' }, 'Warehouse', wh), h('label', { class: 'field' }, 'Rows from', r1), h('label', { class: 'field' }, 'to', r2),
-          h('label', { class: 'field' }, 'Shelves from', s1), h('label', { class: 'field' }, 'to', s2), h('label', { class: 'field' }, 'Bins from', b1), h('label', { class: 'field' }, 'to', b2)),
+        h('div', { class: 'fields' }, h('label', { class: 'field' }, 'Racks from', r1), h('label', { class: 'field' }, 'to', r2),
+          h('label', { class: 'field' }, 'Shelves from', s1), h('label', { class: 'field' }, 'to', s2), h('label', { class: 'field' }, 'Totes from', b1), h('label', { class: 'field' }, 'to', b2),
+          h('label', { class: 'field check' }, big, 'Also an X spot per shelf for large parts')),
+        h('p', { class: 'hint' }, 'Codes read rack-shelf-tote: 100-A-1. Large parts on the shelf itself: 100-A-X.'),
         h('button', { class: 'btn primary', onclick: async () => {
           const codes = [];
-          for (let r = +r1.value; r <= +r2.value; r++) for (let s = +s1.value; s <= +s2.value; s++) for (let b = +b1.value; b <= +b2.value; b++) codes.push([r, s, b]);
-          if (!codes.length || codes.length > 200) return flash('Choose between 1 and 200 bins.', 'err');
+          const a = s1.value.trim().toUpperCase(), z = s2.value.trim().toUpperCase();
+          if (!/^[A-Z]$/.test(a) || !/^[A-Z]$/.test(z) || z < a) return flash('Shelves are letters, like A to D.', 'err');
+          for (let r = +r1.value; r <= +r2.value; r++) for (let c = a.charCodeAt(0); c <= z.charCodeAt(0); c++) {
+            const s = String.fromCharCode(c);
+            for (let b = +b1.value; b <= +b2.value; b++) codes.push([r, s, String(b)]);
+            if (big.checked) codes.push([r, s, 'X']);
+          }
+          if (!codes.length || codes.length > 200) return flash('Choose between 1 and 200 labels.', 'err');
           const out = [];
-          try { for (const [r, s, b] of codes) out.push(await A.rpc('wh_upsert_location', { p_warehouse: wh.value.trim().toUpperCase(), p_row: r, p_shelf: s, p_bin: b })); } catch (e) { return err(e); }
+          try { for (const [r, s, b] of codes) out.push(await A.rpc('wh_upsert_location', { p_rack: r, p_shelf: s, p_tote: b })); } catch (e) { return err(e); }
           printLabels(out, 'bin'); render();
         } }, 'Create & print bin labels')),
       h('div', { class: 'card' }, h('h2', {}, 'Locations'), locList));
