@@ -52,7 +52,7 @@ test('typed private pricing and bin location survive a redraw', { skip: chromium
   await page.waitForFunction(() => document.querySelector('.editor') && [...document.querySelectorAll('label')].some(l => /Cost/.test(l.textContent) && l.querySelector('input').value === '10'));
   await cost.fill('55');
   await page.getByLabel('Consignor').fill('New guy');
-  await page.getByPlaceholder(/Scan bin label/).fill('WH1-R03-S02-B07');
+  await page.getByPlaceholder(/Scan bin label/).fill('100-A-1');
   await page.getByPlaceholder('Reason (optional)').fill('moved shelf');
 
   // Something else redraws the editor (here: adding a fitment line).
@@ -60,7 +60,7 @@ test('typed private pricing and bin location survive a redraw', { skip: chromium
   assert.equal(await page.getByLabel('Cost ($)').inputValue(), '55');
   assert.equal(await page.getByLabel('Consignor').inputValue(), 'New guy');
   assert.equal(await page.getByLabel('Minimum approved price ($)').inputValue(), '20');
-  assert.equal(await page.getByPlaceholder(/Scan bin label/).inputValue(), 'WH1-R03-S02-B07');
+  assert.equal(await page.getByPlaceholder(/Scan bin label/).inputValue(), '100-A-1');
   assert.equal(await page.getByPlaceholder('Reason (optional)').inputValue(), 'moved shelf');
 
   // Saving sends the typed values; afterwards the box shows what the server has again.
