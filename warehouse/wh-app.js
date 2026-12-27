@@ -475,7 +475,7 @@
     const back = h('button', { class: 'btn small', onclick: async () => {
       await flushSave();
       if (unsaved(S.ed) && !await confirmDialog('Leave without saving?', 'Some changes to this part are not saved. Leaving throws them away.', 'Leave without saving')) return;
-      clearTimeout(saveTimer); S.ed = null; render();
+      clearTimeout(saveTimer); if (S.ed?.frames?.rec) S.ed.frames.rec.cancel(); S.ed = null; render();
     } }, '← Back');
     const head = h('div', { class: 'editor-head' }, back, h('span', { class: 'sku' }, it.sku), pill(it.status),
       it.source === 'ebay_import' ? h('a', { class: 'pill ebay', href: `https://www.ebay.com/itm/${encodeURIComponent(it.ebay_item_id)}`, target: '_blank', rel: 'noopener' }, `eBay ${it.ebay_item_id}`) : null,
@@ -592,8 +592,7 @@
     const ed = S.ed;
     const st = ed.frames || (ed.frames = { status: '', list: [], keepVideo: true });
     const slotOpts = SLOTS.filter(([k]) => k !== 'video' && k !== 'sku_card');
-    const input = h('input', { type: 'file', accept: 'video/*', capture: 'environment', onchange: async e => {
-      const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    const readVideo = async file => {
       st.list.forEach(f => URL.revokeObjectURL(f.url));
       st.list = []; st.status = 'Reading the video…'; renderEditor(true);
       try {
@@ -604,7 +603,17 @@
         st.status = frames.length ? `Picked the ${frames.length} sharpest stills. Untick any you don't want and set what each one shows.` : 'No usable stills found.';
       } catch (x) { st.status = x.message; }
       if (S.ed === ed) renderEditor(true);
-    } });
+    };
+    // No capture attribute: on some phones the camera app would save its own copy to the gallery.
+    const input = h('input', { type: 'file', accept: 'video/*', onchange: e => { const f = e.target.files[0]; e.target.value = ''; if (f) readVideo(f); } });
+    // Kept on the editor so a redraw during recording keeps the live picture.
+    const preview = st.preview || (st.preview = h('video', { class: 'rec-preview', autoplay: true, muted: true, playsinline: true }));
+    preview.hidden = !st.rec;
+    const recBtn = h('button', { class: 'btn small' + (st.rec ? ' primary' : ''), type: 'button', onclick: async () => {
+      if (st.rec) { const r = st.rec; st.rec = null; st.status = 'Reading the video…'; renderEditor(true); readVideo(await r.stop()); return; }
+      try { st.rec = await FR.startRecorder(preview); preview.hidden = false; recBtn.textContent = 'Stop recording'; recBtn.classList.add('primary'); st.status = 'Recording. Move slowly around the part, then tap Stop.'; }
+      catch (x) { st.status = x.name === 'NotAllowedError' ? 'Camera permission was not given.' : x.message; renderEditor(true); }
+    } }, st.rec ? 'Stop recording' : 'Record video here');
     const add = () => {
       const chosen = st.list.filter(f => f.pick);
       if (!chosen.length) return flash('Tick at least one photo.', 'err');
@@ -614,8 +623,8 @@
       ed.frames = null; flash(`${chosen.length} photo(s) added from the video.`); renderEditor(true);
     };
     return h('details', { open: st.list.length > 0 || !!st.status }, h('summary', {}, 'Pull photos from a video'),
-      h('p', { class: 'hint' }, 'Film the part slowly on the grid mat: all sides, part numbers, mounts and any damage. The sharpest stills become photos.'),
-      h('span', { class: 'btn small file' }, 'Choose or take a video', input),
+      h('p', { class: 'hint' }, 'Film the part slowly on the grid mat: all sides, part numbers, mounts and any damage. The sharpest stills become photos. Recording here saves nothing to your phone.'),
+      h('div', { class: 'actions' }, recBtn, h('span', { class: 'btn small file' }, 'Choose a video', input)), preview,
       st.status ? h('p', { class: 'hint', role: 'status' }, st.status) : null,
       st.list.length ? [
         h('div', { class: 'frames' }, st.list.map(f => h('div', { class: 'frame' },

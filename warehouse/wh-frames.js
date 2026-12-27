@@ -42,7 +42,10 @@
       const v = document.createElement('video');
       v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
       await once(v, 'loadedmetadata');
-      const d = v.duration;
+      let d = v.duration;
+      if (d === Infinity) {  // videos recorded in the browser often report no length until read to the end
+        v.currentTime = 1e9; await once(v, 'seeked'); d = v.duration; v.currentTime = 0; await once(v, 'seeked');
+      }
       if (!Number.isFinite(d) || d <= 0) throw new Error('This video has no length the browser can read.');
       const scale = Math.min(1, maxSide / Math.max(v.videoWidth, v.videoHeight));
       const W = Math.round(v.videoWidth * scale), H = Math.round(v.videoHeight * scale);
@@ -65,5 +68,35 @@
     } finally { URL.revokeObjectURL(url); }
   }
 
-  root.WhFrames = { sharpness, toGray, pickFrames, extractFrames };
+  // Record in the page with the rear camera. The video stays in memory: nothing is written
+  // to the phone's camera roll or gallery.
+  function recordingType() {
+    const R = root.MediaRecorder;
+    if (!R) return '';
+    return ['video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => R.isTypeSupported && R.isTypeSupported(t)) || '';
+  }
+  async function startRecorder(previewEl) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !root.MediaRecorder) throw new Error('This browser cannot record here. Use "Choose a video" instead.');
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    previewEl.srcObject = stream; previewEl.muted = true; previewEl.playsInline = true; await previewEl.play().catch(() => {});
+    const type = recordingType();
+    const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    const chunks = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.start(500);
+    const stopTracks = () => { stream.getTracks().forEach(t => t.stop()); previewEl.srcObject = null; };
+    return {
+      stop: () => new Promise(res => {
+        rec.onstop = () => {
+          stopTracks();
+          const base = (rec.mimeType || type || 'video/webm').split(';')[0];
+          res(new File([new Blob(chunks, { type: base })], `part-video.${base === 'video/mp4' ? 'mp4' : 'webm'}`, { type: base }));
+        };
+        rec.stop();
+      }),
+      cancel: () => { try { rec.stop(); } catch (e) { /* already stopped */ } stopTracks(); },
+    };
+  }
+
+  root.WhFrames = { sharpness, toGray, pickFrames, extractFrames, startRecorder, recordingType };
 })(typeof window !== 'undefined' ? window : globalThis);
