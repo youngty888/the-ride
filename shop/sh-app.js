@@ -16,6 +16,8 @@
   const PAY_LABEL = { unpaid: 'Unpaid', partial: 'Part paid', paid: 'Paid' };
   const PAY_METHOD = { cash: 'Cash', card: 'Card', zelle: 'Zelle', cash_app: 'Cash App', venmo: 'Venmo', paypal: 'PayPal', check: 'Check', shopify: 'Online (Shopify)', financing: 'Financing', other: 'Other' };
   const NEXT = { estimate: ['in_progress', 'Start job'], in_progress: ['complete', 'Mark complete'] };
+  // One step back, for a button pressed by mistake. The database already allows one step either way.
+  const PREV = { in_progress: ['estimate', 'Back to estimate'], complete: ['in_progress', 'Back to in progress'] };
   const TAX_LABEL = { parts: 'on parts', parts_labor: 'on parts and labor', none: '' };
   // Board colors (Tyler, Nov 23): grey = estimate never started; yellow = in work, unpaid;
   // orange = parts/part paid and in work; red = finished but not fully paid;
@@ -346,6 +348,7 @@
         const c = this.customer(j.customer_id) || {}; const b = this.bike(j.bike_id);
         const closed = isClosed(j);
         const next = closed ? null : NEXT[j.status];
+        const prev = PREV[j.status];
         const color = boardColor(j);
         const waiting = this.openParts(j.id).length;
         return el('div', { class: `sh-job sh-status-${j.status} sh-c-${color}${closed ? ' sh-closed' : ''}`, title: BOARD_LABEL[color], dataset: { board: color, closed: closed ? '1' : '' } },
@@ -374,6 +377,7 @@
               ...Object.entries(PAY_LABEL).map(([v, t]) => el('option', { value: v, text: t, selected: (j.payment_status || 'unpaid') === v }))),
             j.status === 'estimate' && !closed ? el('button', { type: 'button', class: 'sh-btn sh-btn-quiet', text: 'Close estimate', onclick: ev => this.setClosed(j.id, true, ev.currentTarget) }) : null,
             j.status === 'estimate' && closed ? el('button', { type: 'button', class: 'sh-btn', text: 'Reopen', onclick: ev => this.setClosed(j.id, false, ev.currentTarget) }) : null,
+            prev ? el('button', { type: 'button', class: 'sh-btn sh-btn-quiet', text: prev[1], onclick: ev => this.setStatus(j.id, prev[0], ev.currentTarget) }) : null,
             next ? el('button', { type: 'button', class: 'sh-btn sh-btn-step', text: next[1], onclick: ev => this.setStatus(j.id, next[0], ev.currentTarget) }) : null));
       }));
     },
@@ -529,6 +533,7 @@
       if (this.busy) return;
       const j = this.jobs.find(x => x.id === jobId);
       if (status === 'complete' && !root.confirm(`Mark ${wo(j?.estimate_number)} complete?`)) return;
+      if (j && PREV[j.status]?.[0] === status && !root.confirm(`Move ${wo(j.estimate_number)} back to ${STATUS_LABEL[status].toLowerCase()}?`)) return;
       if (status === 'in_progress' && this.intake && (this.intake[jobId] || 0) < MIN_INTAKE &&
         !root.confirm(`${wo(j?.estimate_number)} has ${this.intake[jobId] || 0} intake photos. Take at least ${MIN_INTAKE} (front, back and both sides) before work starts. Start anyway?`)) return;
       this.busy = true; if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
@@ -1329,6 +1334,7 @@
       finally { this.busy = false; btn.disabled = false; }
     },
   };
+  App.PREV = PREV;
   App.matchesWords = matchesWords;
   App.sumHours = sumHours;
   App.splitMixedRates = splitMixedRates;
