@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-30",
+  "updated": "2027-01-01",
   "note": "Only confirmed events go here. Each needs a source link. Past events hide themselves.",
   "events": [
     {
@@ -97,6 +97,22 @@
       "start": "2027-02-04",
       "end": "2027-02-05",
       "source": "https://azcmc.org/calendar/list/"
+    },
+    {
+      "id": "ride-salt-river-wild-horses-2027-01-23",
+      "title": "Ride for the Salt River Wild Horses - Sat Jan 23, 9am",
+      "detail": "Starts at Superstition Harley-Davidson, 2910 W Apache Trl, Apache Junction. Check the organizer for changes.",
+      "start": "2027-01-16",
+      "end": "2027-01-23",
+      "source": "https://stateride.info/motorcycle-events/arizona"
+    },
+    {
+      "id": "cycle-gear-bike-night-2027-02",
+      "title": "Cycle Gear Bike Night - Tue Feb 9, 5-7pm",
+      "detail": "Tucson riders meet-up at Cycle Gear, 5385 E Broadway. Sportbike Riders of Tucson.",
+      "start": "2027-02-05",
+      "end": "2027-02-09",
+      "source": "https://zevago.app/events/cycle-gear-bike-night-tucson-2nd-tuesday-motorcycle-meetup-al8o0"
     },
     {
       "id": "tucson-gem-show-2027",
